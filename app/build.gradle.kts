@@ -14,8 +14,8 @@ android {
         applicationId = "com.lifetrack.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.11.0-preview.1"
+        versionCode = 18
+        versionName = "2.8.0-preview.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -24,8 +24,23 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    signingConfigs {
+        val ksFile = System.getenv("LIFETRACK_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+        val ksPass = System.getenv("LIFETRACK_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+        val keyAliasEnv = System.getenv("LIFETRACK_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+        val keyPass = System.getenv("LIFETRACK_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+        if (ksFile != null && ksPass != null && keyAliasEnv != null && keyPass != null) {
+            create("release") {
+                storeFile = file(ksFile)
+                storePassword = ksPass
+                keyAlias = keyAliasEnv
+                keyPassword = keyPass
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -1,0 +1,127 @@
+name: LifeTrack Release — Signed In-Place Update APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish GitHub Release for current tag/version'
+        type: boolean
+        default: false
+      prerelease:
+        description: 'Mark release as prerelease'
+        type: boolean
+        default: false
+      release_tag:
+        description: 'Tag name when manually publishing (e.g. v2.8.0)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lifetrack-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify single consistent applicationId
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+          assert 'applicationId = "com.lifetrack.app"' in gradle, "Missing canonical applicationId"
+          assert 'applicationIdSuffix' not in gradle, "Release workflow must not alter applicationId"
+          PY
+
+      - name: Decode persistent release keystore
+        env:
+          LIFETRACK_KEYSTORE_B64: ${{ secrets.LIFETRACK_KEYSTORE_B64 }}
+        run: |
+          test -n "$LIFETRACK_KEYSTORE_B64" || { echo "Missing LIFETRACK_KEYSTORE_B64 secret"; exit 1; }
+          printf '%s' "$LIFETRACK_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/lifetrack-release.jks"
+          chmod 600 "$RUNNER_TEMP/lifetrack-release.jks"
+
+      - name: Run unit tests, lint, and signed release APK build
+        env:
+          LIFETRACK_KEYSTORE_FILE: ${{ runner.temp }}/lifetrack-release.jks
+          LIFETRACK_KEYSTORE_PASSWORD: ${{ secrets.LIFETRACK_KEYSTORE_PASSWORD }}
+          LIFETRACK_KEY_ALIAS: ${{ secrets.LIFETRACK_KEY_ALIAS }}
+          LIFETRACK_KEY_PASSWORD: ${{ secrets.LIFETRACK_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --max-workers=2 --no-parallel --no-daemon testDebugUnitTest lintDebug assembleRelease
+
+      - name: Verify APK signature and package identity
+        run: |
+          mkdir -p dist
+          VERSION=$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          text = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+          m = re.search(r'versionName\s*=\s*"([^"]+)"', text)
+          assert m, "versionName not found"
+          print(m.group(1))
+          PY
+          )
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          APK="dist/LifeTrack-${VERSION}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee "${APK}.signing.txt"
+          (cd dist && sha256sum "LifeTrack-${VERSION}.apk" > "LifeTrack-${VERSION}.apk.sha256" && sha256sum -c "LifeTrack-${VERSION}.apk.sha256")
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lifetrack-release.jks"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LifeTrack-${{ env.VERSION }}-${{ github.sha }}
+          path: |
+            dist/LifeTrack-*.apk
+            dist/LifeTrack-*.apk.sha256
+            dist/LifeTrack-*.apk.signing.txt
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          fi
+          FLAGS=""
+          if [[ "$TAG" == *preview* || "$TAG" == *alpha* || "$TAG" == *beta* || "${{ inputs.prerelease }}" == "true" ]]; then
+            FLAGS="--prerelease"
+          fi
+          APK="dist/LifeTrack-${VERSION}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "${APK}.sha256" "${APK}.signing.txt" --clobber
+          else
+            gh release create "$TAG" "$APK" "${APK}.sha256" "${APK}.signing.txt" \
+              --title "LifeTrack ${VERSION}" \
+              --notes "Signed release build of LifeTrack (${VERSION}) with consistent applicationId \`com.lifetrack.app\` for in-place updates." \
+              $FLAGS
+          fi

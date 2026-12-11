@@ -127,23 +127,38 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
                 snackbarHost = { SnackbarHost(snackbar) },
                 bottomBar = {
                     if (route in listOf("today", "activities", "analytics", "goals", "settings")) {
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf(
-                                Triple("today", "Today", Icons.Outlined.CheckCircle),
-                                Triple("activities", "Activities", Icons.AutoMirrored.Outlined.DirectionsRun),
-                                Triple("analytics", "Analytics", Icons.Outlined.Insights),
-                                Triple("goals", "Goals", Icons.Outlined.Flag),
-                                Triple("settings", "Settings", Icons.Outlined.Settings)
-                            ).forEach { (destination, label, icon) ->
-                                NavigationBarItem(
-                                    selected = route == destination,
-                                    onClick = { nav.navigate(destination) {
-                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    } },
-                                    icon = { Icon(icon, contentDescription = null) }, label = { Text(label) }
+                        Column {
+                            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp
+                            ) {
+                                val navColors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                listOf(
+                                    Triple("today", "Today", Icons.Outlined.CheckCircle),
+                                    Triple("activities", "Activities", Icons.AutoMirrored.Outlined.DirectionsRun),
+                                    Triple("analytics", "Analytics", Icons.Outlined.Insights),
+                                    Triple("goals", "Goals", Icons.Outlined.Flag),
+                                    Triple("settings", "Settings", Icons.Outlined.Settings)
+                                ).forEach { (destination, label, icon) ->
+                                    NavigationBarItem(
+                                        selected = route == destination,
+                                        onClick = { nav.navigate(destination) {
+                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        } },
+                                        icon = { Icon(icon, contentDescription = null) },
+                                        label = { Text(label) },
+                                        colors = navColors
+                                    )
+                                }
                             }
                         }
                     }

@@ -1,5 +1,6 @@
 package com.lifetrack.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -155,11 +156,26 @@ private fun SessionCard(card: SessionCardState, dateFormatter: DateTimeFormatter
         "${session.plannedStartTime.format(timeFormatter)} to ${session.plannedEndTime.format(timeFormatter)}." +
         (card.goalTitle?.let { " Goal: $it." } ?: "") +
         (card.taskTitle?.let { " Task: $it." } ?: "")
+    val almanac = almanacColors()
+    val isReview = card.bucket == SessionBucket.AWAITING_REVIEW
+    val isInProgress = state == GoalSessionStatus.IN_PROGRESS
+    val containerColor = when {
+        isReview -> almanac.terracottaWash
+        isInProgress -> almanac.indigoWash
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val borderColor = when {
+        isReview -> almanac.terracotta.copy(alpha = 0.55f)
+        isInProgress -> almanac.indigo.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
     Card(
         onClick = { onOpen(session.uuid) },
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description },
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,16 +209,18 @@ private fun SessionCard(card: SessionCardState, dateFormatter: DateTimeFormatter
 
 @Composable
 internal fun SessionStatusBadge(label: String, highlight: Boolean) {
-    val colors = if (highlight) {
-        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    val almanac = almanacColors()
+    val colors = when {
+        highlight -> almanac.terracotta to androidx.compose.ui.graphics.Color.White
+        label == "In progress" -> almanac.indigo to androidx.compose.ui.graphics.Color.White
+        label == "Completed" -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Text(
         label,
         style = MaterialTheme.typography.labelSmall,
         color = colors.second,
-        modifier = Modifier.heightIn(min = 24.dp).background(colors.first, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+        modifier = Modifier.heightIn(min = 24.dp).background(colors.first, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 3.dp)
     )
 }

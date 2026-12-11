@@ -157,16 +157,25 @@ fun HabitCard(
     scheduleNote: String? = null
 ) {
     val accent = habitColor(habit.colorHex)
-    OutlinedCard(onClick = onOpen, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+    val cardBorderColor = when {
+        nudged -> MaterialTheme.colorScheme.tertiary
+        status == LogStatus.COMPLETED -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+    OutlinedCard(
+        onClick = onOpen,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(if (nudged) 2.dp else 1.dp,
-            if (nudged) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant)) {
+        elevation = CardDefaults.outlinedCardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(if (nudged) 2.dp else 1.dp, cardBorderColor)
+    ) {
         BoxWithConstraints {
             val compact = maxWidth < 360.dp
-            Row(Modifier.padding(if (compact) PaddingValues(12.dp) else PaddingValues(horizontal = 14.dp, vertical = 12.dp)), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.padding(if (compact) PaddingValues(12.dp) else PaddingValues(horizontal = 15.dp, vertical = 14.dp)), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
                 if (dragHandle != null) dragHandle()
-                if (!compact) Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = .12f))
+                if (!compact) Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = .14f))
                     .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
                     Text(habit.icon, fontSize = 24.sp)
                 }
@@ -178,8 +187,17 @@ fun HabitCard(
                     }
                     Text("$dayLabel · ${habit.category}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     scheduleNote?.let { note -> Text(note, style = AlmanacType.monoData, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if (habit.targetCount > 1) Text("$progress / ${habit.targetCount} ${habit.targetUnit}",
-                        style = AlmanacType.monoData, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (habit.targetCount > 1) {
+                        val frac = (progress.toFloat() / habit.targetCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        Text("$progress / ${habit.targetCount} ${habit.targetUnit}",
+                            style = AlmanacType.monoData, color = MaterialTheme.colorScheme.primary)
+                        LinearProgressIndicator(
+                            progress = { frac },
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                            color = MaterialTheme.colorScheme.secondary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    }
                     if (!stackLabel.isNullOrBlank()) Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         // onTertiaryContainer keeps the small caps text at AA contrast in light mode
                         // (raw tertiary reads 3.0:1 on paper); the container pair passes both modes.

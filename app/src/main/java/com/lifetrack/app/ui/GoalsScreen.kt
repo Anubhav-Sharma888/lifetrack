@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Add
@@ -107,6 +110,39 @@ internal fun GoalsScreen(vm: GoalViewModel, onAdd: () -> Unit, onOpen: (Long) ->
                     contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    item(key = "goals-hero") {
+                        val totalTasksAll = hub.cards.sumOf { it.totalTasks }
+                        val doneTasksAll = hub.cards.sumOf { it.completedTasks }
+                        val overallRatio = if (totalTasksAll > 0) doneTasksAll.toFloat() / totalTasksAll else 0f
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = almanacColors().indigo,
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "${hub.cards.size} ${if (hub.cards.size == 1) "Roadmap" else "Roadmaps"}",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = androidx.compose.ui.graphics.Color.White
+                                )
+                                Text(
+                                    if (totalTasksAll > 0) "$doneTasksAll of $totalTasksAll tasks completed across shown goals"
+                                    else "Add phases and tasks to track real progress",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = androidx.compose.ui.graphics.Color(0xFFD5E3F7)
+                                )
+                                if (totalTasksAll > 0) {
+                                    LinearProgressIndicator(
+                                        progress = { overallRatio.coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        trackColor = androidx.compose.ui.graphics.Color(0xFF5170A0)
+                                    )
+                                }
+                            }
+                        }
+                    }
                     items(hub.cards, key = { it.goal.id }) { card ->
                         GoalCard(card, dateFormatter, Modifier.animateItem(), onClick = { onOpen(card.goal.id) })
                     }
@@ -155,11 +191,12 @@ private fun GoalCard(card: GoalCardState, dateFormatter: DateTimeFormatter, modi
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = cardDescription },
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(goal.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusBadge(statusLabel, archived = goal.isArchived)
@@ -169,10 +206,16 @@ private fun GoalCard(card: GoalCardState, dateFormatter: DateTimeFormatter, modi
                 }
             }
             Text(summary, style = MaterialTheme.typography.bodyMedium)
-            card.goal.let { g ->
-                val rate = com.lifetrack.app.domain.GoalProgress.completionRate(card.completedTasks, card.totalTasks)
-                if (rate != null) Text("Task progress: $rate% (${card.completedTasks} of ${card.totalTasks} tasks complete)",
+            val rate = com.lifetrack.app.domain.GoalProgress.completionRate(card.completedTasks, card.totalTasks)
+            if (rate != null) {
+                Text("Task progress: $rate% (${card.completedTasks} of ${card.totalTasks} tasks complete)",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LinearProgressIndicator(
+                    progress = { (rate / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+                    color = MaterialTheme.colorScheme.secondary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
             }
             card.currentPhaseName?.let {
                 Text("Current phase: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -198,8 +241,8 @@ internal fun StatusBadge(statusLabel: String, archived: Boolean) {
         statusLabel + if (archived) " · archived" else "",
         style = MaterialTheme.typography.labelSmall,
         color = colors.second,
-        modifier = Modifier.heightIn(min = 24.dp).background(color = colors.first, shape = RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+        modifier = Modifier.heightIn(min = 24.dp).background(color = colors.first, shape = RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 3.dp)
     )
 }
 

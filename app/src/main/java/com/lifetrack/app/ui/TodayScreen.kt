@@ -162,19 +162,56 @@ fun TodayScreen(
                     onSelect = { selected = it.toString(); focusUnmarked = false })
                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 if (date != state.today) TextButton(onClick = { selected = null; focusUnmarked = false }) { Text("Back to today") }
-                // Almanac register summary: sunken parchment well, mono metric, 4dp sage progress line.
-                // An all-quota or all-paused day has no daily-due habits: no register at all
-                // rather than a misleading empty "0 of 0".
-                if (!showFreshStart && due.isNotEmpty()) Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, almanacColors().rule), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("$completed of ${due.size} scheduled habits completed", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("$completed/${due.size}", style = AlmanacType.monoMetric, color = MaterialTheme.colorScheme.onSurface)
-                        LinearProgressIndicator(
-                            progress = { if (due.isEmpty()) 0f else completed.toFloat() / due.size },
-                            modifier = Modifier.fillMaxWidth().height(4.dp),
-                            color = MaterialTheme.colorScheme.secondary, trackColor = MaterialTheme.colorScheme.outlineVariant
-                        )
+                // Almanac Refined hero summary: Botanical Forest card with circular progress ring,
+                // mono fraction metric, and linear bar. An all-quota or all-paused day has no
+                // daily-due habits: no register at all rather than a misleading empty "0 of 0".
+                if (!showFreshStart && due.isNotEmpty()) {
+                    val ratio = completed.toFloat() / due.size
+                    val pct = (ratio * 100f).toInt().coerceIn(0, 100)
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = almanacColors().heroForest,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    "$completed of ${due.size} scheduled habits completed",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = androidx.compose.ui.graphics.Color(0xFFD6EDE3)
+                                )
+                                Text(
+                                    "$completed/${due.size}",
+                                    style = AlmanacType.monoMetric,
+                                    color = androidx.compose.ui.graphics.Color.White
+                                )
+                                LinearProgressIndicator(
+                                    progress = { ratio },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                                    color = androidx.compose.ui.graphics.Color(0xFFA7E3C9),
+                                    trackColor = androidx.compose.ui.graphics.Color(0xFF256950)
+                                )
+                            }
+                            Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(
+                                    progress = { ratio },
+                                    modifier = Modifier.fillMaxSize(),
+                                    strokeWidth = 6.dp,
+                                    color = androidx.compose.ui.graphics.Color(0xFFA7E3C9),
+                                    trackColor = androidx.compose.ui.graphics.Color(0xFF256950)
+                                )
+                                Text(
+                                    "$pct%",
+                                    style = AlmanacType.monoData,
+                                    color = androidx.compose.ui.graphics.Color.White
+                                )
+                            }
+                        }
                     }
                 }
                 if (showNudge) {
