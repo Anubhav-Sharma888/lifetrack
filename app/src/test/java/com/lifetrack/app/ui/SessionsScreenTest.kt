@@ -127,11 +127,11 @@ class SessionsScreenTest {
         compose.onNodeWithText("Planned window").assertIsDisplayed()
         scrollTo("Start session")
         compose.onNodeWithText("Start session").performClick()
-        awaitState { vm.detail.value?.status == com.lifetrack.app.data.GoalSessionStatus.IN_PROGRESS.name }
+        awaitState { !vm.busy.value && vm.detail.value?.status == com.lifetrack.app.data.GoalSessionStatus.IN_PROGRESS.name }
         compose.onNodeWithText("In progress").assertIsDisplayed()
         scrollTo("Confirm completed")
         compose.onNodeWithText("Confirm completed").performClick()
-        awaitState { vm.detail.value?.status == com.lifetrack.app.data.GoalSessionStatus.COMPLETED.name }
+        awaitState { !vm.busy.value && vm.detail.value?.status == com.lifetrack.app.data.GoalSessionStatus.COMPLETED.name }
         compose.onNodeWithText("Completed").assertIsDisplayed()
         val after = sessions.sessionByUuid(saved.uuid)!!
         assertNotNull(after.actualStartAt)
