@@ -33,6 +33,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.lifetrack.app.data.CsvExport
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
+import com.lifetrack.app.ui.components.StudioOrb3D
+import com.lifetrack.app.ui.components.defaultTodayOrbs
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -96,20 +102,35 @@ fun SettingsScreen(
         val prefix = if (encrypted) "lifetrack-encrypted" else "lifetrack"
         export.launch("$prefix-${state.today}-${System.currentTimeMillis()}.json")
     }
+    val almanac = almanacColors()
+    LiquidGlassCanvas(orbs = defaultTodayOrbs()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Settings & Preferences", style = MaterialTheme.typography.headlineLarge)
+            Text("100% OFFLINE · LOCAL VAULT", style = AlmanacType.labelCaps, color = almanac.emerald)
+            Text("Settings & Preferences", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
             Text("Your data. Your device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        SettingsGroup {
-            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SettingsIcon(Icons.Outlined.Shield)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LiquidGlassCard(
+            shape = RoundedCornerShape(24.dp),
+            tint = if (almanac.isDark) Color(0xCC0E201A) else Color(0xEBFFFFFF),
+            rimAccent = almanac.emerald,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                StudioOrb3D(
+                    size = 48.dp,
+                    topColor = Color(0xFF5CFFB9),
+                    midColor = Color(0xFF12B87A),
+                    deepColor = Color(0xFF053B28)
+                ) {
+                    Icon(Icons.Outlined.Shield, null, Modifier.size(22.dp), tint = Color.White)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Private by design", style = MaterialTheme.typography.titleLarge)
-                    Text("No accounts, cloud sync, ads or tracking. Habits, notes and settings stay on this device.")
+                    Text("No accounts, cloud sync, ads or tracking. Habits, notes and settings stay on this device.", style = MaterialTheme.typography.bodySmall)
                     Text("Uninstalling LifeTrack or clearing app storage deletes all local data. Export a backup regularly.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -243,6 +264,7 @@ fun SettingsScreen(
             }
         }, confirmButton = { TextButton(onClick = { licensesDialog = false }) { Text("Close") } })
     }
+    }
 }
 
 @Composable
@@ -269,18 +291,20 @@ internal fun SettingsSection(title: String, content: @Composable ColumnScope.() 
 
 @Composable
 internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, almanacColors().rule)
-    ) { Column(content = content) }
+    LiquidGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), content = content)
 }
 
 @Composable
 internal fun SettingsIcon(icon: ImageVector, destructive: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(8.dp), color = if (destructive) colors.errorContainer else colors.surfaceContainerHigh) {
+    val almanac = almanacColors()
+    val accent = if (destructive) almanac.coral else almanac.emerald
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = accent.copy(alpha = if (almanac.isDark) 0.16f else 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.34f))
+    ) {
         Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = if (destructive) colors.onErrorContainer else colors.onSurface)
+            Icon(icon, null, Modifier.size(20.dp), tint = accent)
         }
     }
 }
@@ -295,6 +319,6 @@ internal fun SettingsAction(title: String, subtitle: String, icon: ImageVector, 
         leadingContent = { SettingsIcon(icon, destructive) },
         trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = if (destructive) colors.error else colors.onSurfaceVariant) },
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = colors.surface)
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
 }

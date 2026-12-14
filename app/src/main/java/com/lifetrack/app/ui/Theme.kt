@@ -1,14 +1,18 @@
 package com.lifetrack.app.ui
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -22,87 +26,103 @@ import com.lifetrack.app.ui.components.LocalUiPreferences
 import com.lifetrack.app.ui.components.UiPreferences
 
 // ---------------------------------------------------------------------------
-// LifeTrack v2 — Almanac Refined palette (Figma redesign: Botanical Forest,
-// Warm Alabaster, Emerald progress, Burnished Amber milestones, Slate Indigo
-// study sessions) for Daybook (light) and Nocturnal Ledger (dark).
+// LifeTrack — Spatial Liquid Glass palette (Figma v3 redesign):
+// OLED Dark Liquid Glass (primary) & Porcelain Light Glass (secondary).
 // ---------------------------------------------------------------------------
 
 private val LightColors = lightColorScheme(
-    // Botanical Forest: classy rich primary for hero cards, CTAs, and active pills.
-    primary = Color(0xFF164E3B), onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE6F3ED), onPrimaryContainer = Color(0xFF0C3527),
-    // Emerald: completion fills, progress bars, positive deltas.
-    secondary = Color(0xFF0E8A5F), onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD5F0E4), onSecondaryContainer = Color(0xFF054B34),
-    // Burnished Amber / Gold: streaks, milestones, achievements, caution.
-    tertiary = Color(0xFFC97A16), onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFDF3E3), onTertiaryContainer = Color(0xFF734204),
-    background = Color(0xFFFAF8F4), onBackground = Color(0xFF171C19),
-    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF171C19),
-    surfaceVariant = Color(0xFFF3EFE7), onSurfaceVariant = Color(0xFF555D57),
-    // Warm Alabaster & Linen container ladder.
-    surfaceDim = Color(0xFFE5DFD5),
-    surfaceBright = Color(0xFFFAF8F4),
+    primary = Color(0xFF0B8A5B), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFDEF7EC), onPrimaryContainer = Color(0xFF064E35),
+    secondary = Color(0xFF0B8A5B), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD6F5E8), onSecondaryContainer = Color(0xFF064E35),
+    tertiary = Color(0xFFC97A10), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFEF3C7), onTertiaryContainer = Color(0xFF784204),
+    background = Color(0xFFEEF2F7), onBackground = Color(0xFF0F141B),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF0F141B),
+    surfaceVariant = Color(0xFFE4EAF2), onSurfaceVariant = Color(0xFF526072),
+    surfaceDim = Color(0xFFD9E1EC),
+    surfaceBright = Color(0xFFF8FAFC),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFCFBF8),
-    surfaceContainer = Color(0xFFF6F2EA),
-    surfaceContainerHigh = Color(0xFFF0EBE1),
-    surfaceContainerHighest = Color(0xFFE9E3D7),
-    outline = Color(0xFF848C85),
-    // Crisp warm hairline for elevated card/row/dialog borders.
-    outlineVariant = Color(0xFFE6E0D6),
-    inverseSurface = Color(0xFF1E2421), inverseOnSurface = Color(0xFFF5F3EE), inversePrimary = Color(0xFF8BD8B8),
-    // Terracotta-adjacent red is reserved for destructive actions only.
-    error = Color(0xFFBA1A1A), errorContainer = Color(0xFFFFDAD6), onError = Color(0xFFFFFFFF), onErrorContainer = Color(0xFF93000A)
+    surfaceContainerLow = Color(0xFFF7F9FC),
+    surfaceContainer = Color(0xFFEEF2F7),
+    surfaceContainerHigh = Color(0xFFE5EBF3),
+    surfaceContainerHighest = Color(0xFFDCE4EF),
+    outline = Color(0xFF8290A3),
+    outlineVariant = Color(0xFFD2DCE8),
+    inverseSurface = Color(0xFF141821), inverseOnSurface = Color(0xFFF5F7FA), inversePrimary = Color(0xFF24E59C),
+    error = Color(0xFFDC2626), errorContainer = Color(0xFFFEE2E2), onError = Color(0xFFFFFFFF), onErrorContainer = Color(0xFF991B1B)
 )
 private val DarkColors = darkColorScheme(
-    // Luminous Botanical Mint on Deep Obsidian.
-    primary = Color(0xFF52C99A), onPrimary = Color(0xFF08291D),
-    primaryContainer = Color(0xFF1B3B2E), onPrimaryContainer = Color(0xFFC8F2E0),
-    // Luminous Emerald.
-    secondary = Color(0xFF6CE0B3), onSecondary = Color(0xFF072B1D),
-    secondaryContainer = Color(0xFF1E4234), onSecondaryContainer = Color(0xFFC2F0DD),
-    // Luminous Gold.
-    tertiary = Color(0xFFF0B85A), onTertiary = Color(0xFF2B1C06),
-    tertiaryContainer = Color(0xFF382B17), onTertiaryContainer = Color(0xFFFCE0AD),
-    background = Color(0xFF111413), onBackground = Color(0xFFF1F3F0),
-    surface = Color(0xFF1A1E1C), onSurface = Color(0xFFF1F3F0),
-    surfaceVariant = Color(0xFF222724), onSurfaceVariant = Color(0xFFA7B0AA),
-    surfaceDim = Color(0xFF111413),
-    surfaceBright = Color(0xFF333B36),
-    surfaceContainerLowest = Color(0xFF141816),
-    surfaceContainerLow = Color(0xFF1A1E1C),
-    surfaceContainer = Color(0xFF202522),
-    surfaceContainerHigh = Color(0xFF262C29),
-    surfaceContainerHighest = Color(0xFF2C332F),
-    outline = Color(0xFF737C76),
-    outlineVariant = Color(0xFF2E3531),
-    inverseSurface = Color(0xFFF1F3F0), inverseOnSurface = Color(0xFF111413), inversePrimary = Color(0xFF164E3B),
-    error = Color(0xFFFFA387), errorContainer = Color(0xFF4A2C22), onError = Color(0xFF111413), onErrorContainer = Color(0xFFFFA387)
+    primary = Color(0xFF24E59C), onPrimary = Color(0xFF041F15),
+    primaryContainer = Color(0xFF0D3D2D), onPrimaryContainer = Color(0xFFB5FFE0),
+    secondary = Color(0xFF24E59C), onSecondary = Color(0xFF041F15),
+    secondaryContainer = Color(0xFF10382B), onSecondaryContainer = Color(0xFFB5FFE0),
+    tertiary = Color(0xFFFFB547), onTertiary = Color(0xFF261702),
+    tertiaryContainer = Color(0xFF33240D), onTertiaryContainer = Color(0xFFFFE0A6),
+    background = Color(0xFF06080B), onBackground = Color(0xFFF5F7FA),
+    surface = Color(0xFF11151D), onSurface = Color(0xFFF5F7FA),
+    surfaceVariant = Color(0xFF181D27), onSurfaceVariant = Color(0xFF96A0B0),
+    surfaceDim = Color(0xFF06080B),
+    surfaceBright = Color(0xFF222836),
+    surfaceContainerLowest = Color(0xFF090C11),
+    surfaceContainerLow = Color(0xFF0E1219),
+    surfaceContainer = Color(0xFF141822),
+    surfaceContainerHigh = Color(0xFF1A202C),
+    surfaceContainerHighest = Color(0xFF222938),
+    outline = Color(0xFF5C6676),
+    outlineVariant = Color(0xFF252D3B),
+    inverseSurface = Color(0xFFF5F7FA), inverseOnSurface = Color(0xFF06080B), inversePrimary = Color(0xFF0B8A5B),
+    error = Color(0xFFFF6B57), errorContainer = Color(0xFF3B1814), onError = Color(0xFF1A0705), onErrorContainer = Color(0xFFFFB8AE)
 )
 
-/** Accents the M3 scheme cannot carry (missed terracotta, slate indigo sessions/goals,
- *  notebook rules, decorative faded ink). */
+/** Liquid Glass & Spatial 3D semantic accents + frosted surface tokens. */
 data class AlmanacColors(
     val terracotta: Color,
     val terracottaWash: Color,
     val rule: Color,
     val grid: Color,
     val faded: Color,
-    val indigo: Color = Color(0xFF3B5B8C),
-    val indigoWash: Color = Color(0xFFEDF2F9),
-    val heroForest: Color = Color(0xFF164E3B)
+    val indigo: Color = Color(0xFF4F9BFF),
+    val indigoWash: Color = Color(0xFF112442),
+    val heroForest: Color = Color(0xFF0F241D),
+    val isDark: Boolean = true,
+    val emerald: Color = Color(0xFF24E59C),
+    val sapphire: Color = Color(0xFF4F9BFF),
+    val gold: Color = Color(0xFFFFB547),
+    val amethyst: Color = Color(0xFFA370FF),
+    val coral: Color = Color(0xFFFF6B57),
+    val glassSurface: Color = Color(0x12FFFFFF),
+    val glassSurfaceElevated: Color = Color(0x1CFFFFFF),
+    val glassDock: Color = Color(0xEB12161F),
+    val glassRimTop: Color = Color(0x3DFFFFFF),
+    val glassRimBottom: Color = Color(0x0AFFFFFF)
 )
 
 private val LightAlmanac = AlmanacColors(
-    terracotta = Color(0xFFC2410C), terracottaWash = Color(0xFFFCECE8),
-    rule = Color(0xFFE6E0D6), grid = Color(0xFFEEE8DE), faded = Color(0xFF848C85),
-    indigo = Color(0xFF3B5B8C), indigoWash = Color(0xFFEDF2F9), heroForest = Color(0xFF164E3B)
+    terracotta = Color(0xFFDC2626), terracottaWash = Color(0xFFFEE2E2),
+    rule = Color(0xFFD2DCE8), grid = Color(0xFFE2E8F0), faded = Color(0xFF7B8798),
+    indigo = Color(0xFF2563EB), indigoWash = Color(0xFFDBEAFE), heroForest = Color(0xFF0B8A5B),
+    isDark = false,
+    emerald = Color(0xFF0B8A5B), sapphire = Color(0xFF2563EB), gold = Color(0xFFC97A10),
+    amethyst = Color(0xFF7C3AED), coral = Color(0xFFDC2626),
+    glassSurface = Color(0xD9FFFFFF),
+    glassSurfaceElevated = Color(0xEBFFFFFF),
+    glassDock = Color(0xEBFFFFFF),
+    glassRimTop = Color(0xFFFFFFFF),
+    glassRimBottom = Color(0x99CBD5E1)
 )
 private val DarkAlmanac = AlmanacColors(
-    terracotta = Color(0xFFF08C6A), terracottaWash = Color(0xFF3B221B),
-    rule = Color(0xFF2E3531), grid = Color(0xFF232926), faded = Color(0xFF737C76),
-    indigo = Color(0xFF8CB0E8), indigoWash = Color(0xFF1E2B40), heroForest = Color(0xFF163B2D)
+    terracotta = Color(0xFFFF6B57), terracottaWash = Color(0xFF2D1412),
+    rule = Color(0xFF232B38), grid = Color(0xFF181E28), faded = Color(0xFF646F82),
+    indigo = Color(0xFF4F9BFF), indigoWash = Color(0xFF111E36), heroForest = Color(0xFF0F201B),
+    isDark = true,
+    emerald = Color(0xFF24E59C), sapphire = Color(0xFF4F9BFF), gold = Color(0xFFFFB547),
+    amethyst = Color(0xFFA370FF), coral = Color(0xFFFF6B57),
+    glassSurface = Color(0x12FFFFFF),
+    glassSurfaceElevated = Color(0x1AFFFFFF),
+    glassDock = Color(0xEB12161F),
+    glassRimTop = Color(0x3BFFFFFF),
+    glassRimBottom = Color(0x08FFFFFF)
 )
 
 /** Defaults to the light Daybook accents so previews and plain-MaterialTheme test harnesses render. */
@@ -218,11 +238,26 @@ private val AlmanacShapes = Shapes(
 
 @Composable
 fun LifeTrackTheme(settings: AppSettings, content: @Composable () -> Unit) {
-    val dark = when (settings.theme) { "DARK" -> true; "LIGHT" -> false; else -> isSystemInDarkTheme() }
+    // OLED Dark Liquid Glass is the flagship atmosphere; LIGHT switches to Porcelain Light Glass.
+    val dark = when (settings.theme) { "LIGHT" -> false; "DARK" -> true; else -> true }
     val context = LocalContext.current
+    val view = LocalView.current
+    val baseColors = if (dark) DarkColors else LightColors
+    // When Wallpaper colors are opted-in on Android 12+, harmonize primary accent only while
+    // preserving the OLED obsidian / Porcelain pearl Liquid Glass surfaces so colors never clash.
     val colors = if (settings.dynamicColor && Build.VERSION.SDK_INT >= 31) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else if (dark) DarkColors else LightColors
+        val dyn = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        baseColors.copy(primary = dyn.primary, onPrimary = dyn.onPrimary)
+    } else baseColors
+    SideEffect {
+        runCatching {
+            val window = (view.context as? Activity)?.window ?: return@runCatching
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     CompositionLocalProvider(
         LocalUiPreferences provides UiPreferences(settings.hapticsEnabled, settings.animationsEnabled),
         LocalAlmanac provides if (dark) DarkAlmanac else LightAlmanac

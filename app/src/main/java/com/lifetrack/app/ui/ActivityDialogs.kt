@@ -48,8 +48,13 @@ import com.lifetrack.app.data.WorkoutActivity
 import com.lifetrack.app.domain.ProgressTracking
 import com.lifetrack.app.ui.components.ActivityTrend
 import com.lifetrack.app.ui.components.AlmanacStat
+import com.lifetrack.app.ui.components.GlassPillBadge
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
+import com.lifetrack.app.ui.components.StudioOrb3D
 import com.lifetrack.app.ui.components.TrackingModeSelector
 import com.lifetrack.app.ui.components.TrackingSummary
+import com.lifetrack.app.ui.components.activitiesAmbientOrbs
 import com.lifetrack.app.ui.components.moodEmoji
 import com.lifetrack.app.ui.components.moodLabel
 import java.time.LocalDate
@@ -73,14 +78,27 @@ private fun recorderLabel(status: LogStatus, progress: Int, isFrozen: Boolean): 
  *  recording state to accessibility services. Tapping a day switches the date. */
 @Composable
 fun RecordingStrip(selected: LocalDate, today: LocalDate, completedDates: Set<LocalDate>, onSelect: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val almanac = almanacColors()
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         (6 downTo 0).forEach { ago ->
             val day = today.minusDays(ago.toLong())
             val isSelected = day == selected
             val hasLogs = day in completedDates
             val dayLabel = day.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
+            val shape = RoundedCornerShape(14.dp)
             Column(
-                modifier = Modifier.widthIn(min = 52.dp).clip(RoundedCornerShape(4.dp))
+                modifier = Modifier
+                    .widthIn(min = 48.dp)
+                    .clip(shape)
+                    .background(
+                        if (isSelected) almanac.emerald.copy(alpha = if (almanac.isDark) 0.20f else 0.16f)
+                        else Color.Transparent,
+                        shape
+                    )
+                    .then(
+                        if (isSelected) Modifier.border(1.dp, almanac.emerald.copy(alpha = 0.60f), shape)
+                        else Modifier
+                    )
                     .clickable(enabled = day <= today, role = Role.Button, onClick = { onSelect(day) })
                     .semantics {
                         contentDescription = "$dayLabel · " + when {
@@ -91,24 +109,30 @@ fun RecordingStrip(selected: LocalDate, today: LocalDate, completedDates: Set<Lo
                         }
                         this.selected = isSelected
                     }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(Modifier.fillMaxWidth(0.6f).height(2.dp).clip(RoundedCornerShape(2.dp))
-                    .background(if (isSelected) MaterialTheme.colorScheme.secondary else Color.Transparent))
+                Text(
+                    day.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())).take(1),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSelected) almanac.emerald else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${day.dayOfMonth}",
+                    style = AlmanacType.monoData,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(4.dp))
-                Text(day.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${day.dayOfMonth}", style = AlmanacType.monoData,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.size(7.dp).clip(CircleShape).background(
+                Box(Modifier.size(6.dp).clip(CircleShape).background(
                     when {
-                        hasLogs -> MaterialTheme.colorScheme.secondary
-                        isSelected -> MaterialTheme.colorScheme.primary
-                        else -> Color.Transparent
-                    }))
+                        hasLogs -> almanac.emerald
+                        isSelected -> almanac.gold
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                    }
+                ))
             }
         }
     }
@@ -191,21 +215,23 @@ fun ActivitiesScreen(state: LifeTrackState, vm: HabitViewModel) {
             .groupBy { it.date }.toSortedMap(reverseOrder()).entries.take(7)
     }
 
+    val almanac = almanacColors()
+    LiquidGlassCanvas(orbs = activitiesAmbientOrbs()) {
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "heading") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Activity ledger", style = AlmanacType.labelCaps, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Activities", style = MaterialTheme.typography.headlineLarge)
+                Text("Activity ledger", style = AlmanacType.labelCaps, color = almanac.gold)
+                Text("Activities", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                 Text("Record workouts and other activities alongside your habits.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item(key = "date-nav") {
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+            LiquidGlassCard(shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(enabled = day > firstDay, onClick = { selectedDay = day.minusDays(1).toString() }) {
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous day")
@@ -227,17 +253,13 @@ fun ActivitiesScreen(state: LifeTrackState, vm: HabitViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Recent activity by date", style = MaterialTheme.typography.titleLarge)
                 if (recentDays.isEmpty()) {
-                    Text("No activity entries through this date.", style = MaterialTheme.typography.bodyMedium)
+                    Text("No activity entries through this date.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         items(recentDays, key = { (date, _) -> date.toString() }) { (date, entries) ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(date.format(dateFormat), style = MaterialTheme.typography.titleMedium)
                     entries.sortedBy { activitiesById[it.activityId]?.sortOrder }.forEach { entry ->
                         activitiesById[entry.activityId]?.let { activity ->
@@ -250,7 +272,6 @@ fun ActivitiesScreen(state: LifeTrackState, vm: HabitViewModel) {
                             }
                         }
                     }
-                    // The day's reflection, if any: read-only context, never duplicated as an activity.
                     state.reflections.firstOrNull { it.date == date }?.let { reflection ->
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         reflection.mood?.let { mood ->
@@ -265,6 +286,7 @@ fun ActivitiesScreen(state: LifeTrackState, vm: HabitViewModel) {
                 }
             }
         }
+    }
     }
     if (showDatePicker) DateSelectionDialog(day, latest = state.today, onDismiss = { showDatePicker = false }, onSelect = { selectedDay = it.toString(); showDatePicker = false })
 }
@@ -302,48 +324,60 @@ fun ActivitySection(state: LifeTrackState, vm: HabitViewModel, date: LocalDate, 
                     val weekLabel = if (directional) "" else if (week.isEmpty()) "No entries this week"
                         else "${formatQuantityLabel(week.sumOf { it.quantity })} ${activity.unit} this week"
                     val recent = entriesByActivity[activity.id].orEmpty().sortedByDescending { it.date }.take(14)
-                    SpineItem(nodeColor = if (entry != null) MaterialTheme.colorScheme.secondary
-                        else MaterialTheme.colorScheme.onSurfaceVariant) {
-                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-                                        Text(activity.icon, fontSize = 20.sp)
-                                    }
-                                    Column(Modifier.weight(1f)) {
-                                        Text(activity.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        Text(activity.unit + (if (weekLabel.isEmpty()) "" else " · $weekLabel"),
-                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        entry?.note?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
-                                    }
+                    val almanac = almanacColors()
+                    val modeAccent = when (ProgressTracking.mode(activity)) {
+                        ActivityMode.INCREASING -> almanac.sapphire
+                        ActivityMode.DECREASING -> almanac.emerald
+                        ActivityMode.PERSONAL_BEST -> almanac.gold
+                        ActivityMode.LOGGED -> almanac.amethyst
+                    }
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        rimAccent = if (entry != null) modeAccent else null
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                StudioOrb3D(
+                                    size = 40.dp,
+                                    topColor = Color(
+                                        (modeAccent.red * 0.65f + 0.35f).coerceIn(0f, 1f),
+                                        (modeAccent.green * 0.65f + 0.35f).coerceIn(0f, 1f),
+                                        (modeAccent.blue * 0.65f + 0.35f).coerceIn(0f, 1f)
+                                    ),
+                                    midColor = modeAccent,
+                                    deepColor = Color(modeAccent.red * 0.3f, modeAccent.green * 0.3f, modeAccent.blue * 0.3f),
+                                    modifier = Modifier.clearAndSetSemantics {}
+                                ) {
+                                    Text(activity.icon, fontSize = 18.sp)
                                 }
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Box(Modifier.weight(1f)) {
-                                        entry?.let {
-                                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                                Text("${formatQuantityLabel(it.quantity)} ${activity.unit}",
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                    style = AlmanacType.monoData, fontWeight = FontWeight.SemiBold)
-                                            }
-                                        }
-                                    }
-                                    IconButton(enabled = !busy, onClick = { historyActivityId = activity.id }) {
-                                        Icon(Icons.Outlined.History, "History for ${activity.name}")
-                                    }
-                                    Button(enabled = !busy, onClick = { loggingActivityId = activity.id; loggingDate = date.toString() },
-                                        modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
-                                        Text(if (entry == null) "Log" else "Edit")
-                                    }
+                                Column(Modifier.weight(1f)) {
+                                    Text(activity.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(activity.unit + (if (weekLabel.isEmpty()) "" else " · $weekLabel"),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    entry?.note?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
                                 }
-                                TrackingSummary(activity, entriesByActivity[activity.id].orEmpty())
-                                if (recent.isNotEmpty()) ExerciseTrace(activity, recent)
                             }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.weight(1f)) {
+                                    entry?.let {
+                                        GlassPillBadge("${formatQuantityLabel(it.quantity)} ${activity.unit}", modeAccent)
+                                    }
+                                }
+                                IconButton(enabled = !busy, onClick = { historyActivityId = activity.id }) {
+                                    Icon(Icons.Outlined.History, "History for ${activity.name}")
+                                }
+                                Button(enabled = !busy, onClick = { loggingActivityId = activity.id; loggingDate = date.toString() },
+                                    modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp)) {
+                                    Text(if (entry == null) "Log" else "Edit")
+                                }
+                            }
+                            TrackingSummary(activity, entriesByActivity[activity.id].orEmpty())
+                            if (recent.isNotEmpty()) ExerciseTrace(activity, recent)
                         }
                     }
                 }

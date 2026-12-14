@@ -165,11 +165,11 @@ fun ReflectionEditorCard(
     val hasContent = draftMood != null || draftJournal.isNotBlank()
     val saveEnabled = enabled && changed && hasContent
 
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, almanac.rule)
+        shape = RoundedCornerShape(22.dp),
+        tint = if (reflection != null && almanac.isDark) Color(0xCC1F1A11) else null,
+        rimAccent = if (reflection != null) almanac.gold else null
     ) {
         Column(
             Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

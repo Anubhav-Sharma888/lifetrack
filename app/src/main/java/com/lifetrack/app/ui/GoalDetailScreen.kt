@@ -67,6 +67,10 @@ import com.lifetrack.app.data.GoalTask
 import com.lifetrack.app.data.GoalTaskStatus
 import com.lifetrack.app.domain.GoalProgress
 import com.lifetrack.app.domain.GoalTimeline
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.goalsAmbientOrbs
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -97,15 +101,20 @@ internal fun GoalDetailScreen(goalId: Long, vm: GoalViewModel, onBack: () -> Uni
     var selectedTaskId by rememberSaveable { mutableStateOf(0L) }
     val dateFormatter = rememberRowDateFormatter()
 
-    Scaffold(topBar = { TopAppBar(
-        title = { Text(state?.goal?.title ?: "Goal", maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
-        actions = {
-            IconButton(enabled = state != null && !busy, onClick = { onEdit(goalId) }) {
-                Icon(Icons.Outlined.Edit, "Edit goal")
+    LiquidGlassCanvas(orbs = goalsAmbientOrbs()) {
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = { TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            title = { Text(state?.goal?.title ?: "Goal", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+            actions = {
+                IconButton(enabled = state != null && !busy, onClick = { onEdit(goalId) }) {
+                    Icon(Icons.Outlined.Edit, "Edit goal")
+                }
             }
-        }
-    ) }) { padding ->
+        ) }
+    ) { padding ->
         if (state == null) {
             Column(Modifier.fillMaxSize().padding(padding).padding(32.dp), verticalArrangement = Arrangement.Center) {
                 Text("This goal no longer exists.", style = MaterialTheme.typography.titleMedium)
@@ -261,6 +270,7 @@ internal fun GoalDetailScreen(goalId: Long, vm: GoalViewModel, onBack: () -> Uni
                 onConfirm = { vm.deleteGoal(state.goal.id); dialog = ""; onBack() },
                 onDismiss = { dialog = "" })
         }
+    }
     }
 }
 

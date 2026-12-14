@@ -29,8 +29,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lifetrack.app.data.*
 import com.lifetrack.app.domain.Analytics
 import com.lifetrack.app.domain.Scheduling
+import com.lifetrack.app.ui.components.GlassPillBadge
+import com.lifetrack.app.ui.components.GlassUtilityPill
+import com.lifetrack.app.ui.components.GlowingProgressRing
 import com.lifetrack.app.ui.components.HabitCard
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
 import com.lifetrack.app.ui.components.ReflectionEditorCard
+import com.lifetrack.app.ui.components.StudioOrb3D
+import com.lifetrack.app.ui.components.defaultTodayOrbs
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -120,107 +131,124 @@ fun TodayScreen(
         val toIndex = (to.key as? Long)?.let(order::indexOf) ?: -1
         if (fromIndex >= 0 && toIndex >= 0) order = order.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
     }
+    val almanac = almanacColors()
+    LiquidGlassCanvas(orbs = defaultTodayOrbs()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "today-header") {
-            Column(Modifier.padding(horizontal = 4.dp, vertical = 14.dp)) {
+            Column(Modifier.padding(top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("LifeTrack", style = MaterialTheme.typography.headlineLarge); Text("Small steps. Your own pace.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    IconButton(onClick = { showFilters = !showFilters }) { Icon(Icons.Outlined.FilterList, "Search and filter habits") }
-                    FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Outlined.Add, "Add habit") }
-                }
-                Spacer(Modifier.height(12.dp))
-                // Almanac: oversized Newsreader date with a vertical-rule day/month seal lockup.
-                // Prev/next chevrons flank the date; the date text itself opens the calendar picker.
-                // IntrinsicSize lets the rule grow with the wrapped date at large font scales.
-                Row(Modifier.height(IntrinsicSize.Min).padding(top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(enabled = date > minimum, onClick = { selected = date.minusDays(1).toString() }) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous day")
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            date.format(displayDateFormat).uppercase(),
+                            style = AlmanacType.labelCaps,
+                            color = almanac.emerald,
+                            modifier = Modifier.clickable(onClickLabel = "Open calendar", role = Role.Button) { showDate = true }
+                        )
+                        Text("LifeTrack", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                     }
-                    Text(
-                        date.format(displayDateFormat),
-                        style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                        modifier = Modifier.weight(1f).clickable(onClickLabel = "Open calendar", role = Role.Button) { showDate = true }
-                    )
-                    IconButton(enabled = date < state.today, onClick = { selected = date.plusDays(1).toString() }) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next day")
-                    }
-                    Box(Modifier.padding(start = 12.dp).width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-                    Column(Modifier.padding(start = 10.dp), horizontalAlignment = Alignment.End) {
-                        Text(date.dayOfMonth.toString().padStart(2, '0'), style = AlmanacType.monoData, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(date.format(monthYearFormat).uppercase(), style = AlmanacType.labelCaps, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                // Flight Recorder: seven-day recording strip over the measurement rule.
-                RecordingStrip(selected = date, today = state.today,
-                    completedDates = completedDates,
-                    onSelect = { selected = it.toString(); focusUnmarked = false })
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                if (date != state.today) TextButton(onClick = { selected = null; focusUnmarked = false }) { Text("Back to today") }
-                // Almanac Refined hero summary: Botanical Forest card with circular progress ring,
-                // mono fraction metric, and linear bar. An all-quota or all-paused day has no
-                // daily-due habits: no register at all rather than a misleading empty "0 of 0".
-                if (!showFreshStart && due.isNotEmpty()) {
-                    val ratio = completed.toFloat() / due.size
-                    val pct = (ratio * 100f).toInt().coerceIn(0, 100)
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = almanacColors().heroForest,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    "$completed of ${due.size} scheduled habits completed",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = androidx.compose.ui.graphics.Color(0xFFD6EDE3)
-                                )
-                                Text(
-                                    "$completed/${due.size}",
-                                    style = AlmanacType.monoMetric,
-                                    color = androidx.compose.ui.graphics.Color.White
-                                )
-                                LinearProgressIndicator(
-                                    progress = { ratio },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                                    color = androidx.compose.ui.graphics.Color(0xFFA7E3C9),
-                                    trackColor = androidx.compose.ui.graphics.Color(0xFF256950)
-                                )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassUtilityPill {
+                            IconButton(enabled = date > minimum, onClick = { selected = date.minusDays(1).toString() }) {
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous day")
                             }
-                            Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(
-                                    progress = { ratio },
-                                    modifier = Modifier.fillMaxSize(),
-                                    strokeWidth = 6.dp,
-                                    color = androidx.compose.ui.graphics.Color(0xFFA7E3C9),
-                                    trackColor = androidx.compose.ui.graphics.Color(0xFF256950)
-                                )
-                                Text(
-                                    "$pct%",
-                                    style = AlmanacType.monoData,
-                                    color = androidx.compose.ui.graphics.Color.White
-                                )
+                            IconButton(enabled = date < state.today, onClick = { selected = date.plusDays(1).toString() }) {
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next day")
+                            }
+                            IconButton(onClick = { showFilters = !showFilters }) {
+                                Icon(Icons.Outlined.FilterList, "Search and filter habits")
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .semantics { contentDescription = "Add habit" }
+                                .clickable(role = Role.Button, onClick = onAdd),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            StudioOrb3D(
+                                size = 44.dp,
+                                topColor = Color(0xFF5CFFB9),
+                                midColor = Color(0xFF12B87A),
+                                deepColor = Color(0xFF053B28)
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White)
                             }
                         }
                     }
                 }
+                if (date != state.today) {
+                    TextButton(onClick = { selected = null; focusUnmarked = false }) { Text("Back to today") }
+                }
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    tint = if (almanac.isDark) Color(0xB8101C19) else Color(0xEBFFFFFF)
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (!showFreshStart && due.isNotEmpty()) {
+                            val ratio = completed.toFloat() / due.size
+                            val pct = (ratio * 100f).toInt().coerceIn(0, 100)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "$completed of ${due.size} scheduled habits completed",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        "$completed/${due.size}",
+                                        style = AlmanacType.monoMetric,
+                                        color = almanac.emerald
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        GlassPillBadge(
+                                            text = if (due.size - completed == 0) "ALL DONE" else "${due.size - completed} LEFT",
+                                            accent = if (due.size - completed == 0) almanac.emerald else almanac.gold
+                                        )
+                                        GlassPillBadge(
+                                            text = date.format(monthYearFormat).uppercase(),
+                                            accent = almanac.sapphire
+                                        )
+                                    }
+                                }
+                                GlowingProgressRing(
+                                    progress = ratio,
+                                    startColor = almanac.emerald,
+                                    endColor = almanac.sapphire,
+                                    centerText = "$pct%",
+                                    size = 74.dp
+                                )
+                            }
+                        }
+                        RecordingStrip(
+                            selected = date,
+                            today = state.today,
+                            completedDates = completedDates,
+                            onSelect = { selected = it.toString(); focusUnmarked = false }
+                        )
+                    }
+                }
                 if (showNudge) {
-                    Spacer(Modifier.height(12.dp))
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.tertiaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = .35f)), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LiquidGlassCard(
+                        shape = RoundedCornerShape(22.dp),
+                        tint = if (almanac.isDark) Color(0xCC241B0D) else Color(0xEBFEF3C7),
+                        rimAccent = almanac.gold,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("${if (unmarkedYesterday.size == 1) "One habit was" else "${unmarkedYesterday.size} habits were"} left unmarked on ${state.today.minusDays(1).format(nudgeDateFormat)}", style = MaterialTheme.typography.titleSmall)
-                            Text(unmarkedYesterday.take(3).joinToString(" · ") { it.name }, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                            Text(unmarkedYesterday.take(3).joinToString(" · ") { it.name }, style = MaterialTheme.typography.bodySmall, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { selected = state.today.minusDays(1).toString(); focusUnmarked = true }) { Text("Mark them now") }
                                 TextButton(onClick = { nudgeDismissed = state.today.minusDays(1).toString() }) { Text("Leave it") }
@@ -297,12 +325,6 @@ fun TodayScreen(
                     else -> null
                 }
                 ReorderableItem(reorder, key = habit.id) { _ ->
-                    SpineItem(nodeColor = when (log?.status) {
-                        LogStatus.COMPLETED -> MaterialTheme.colorScheme.secondary
-                        LogStatus.SKIPPED -> MaterialTheme.colorScheme.tertiary
-                        LogStatus.FAILED -> almanacColors().terracotta
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }) {
                     HabitCard(habit = habit,
                         dayLabel = Analytics.dayNumber(habit, date)?.let { "Day $it${if (!facts.eligible) " · Rest day" else ""}" } ?: "Starts ${habit.startDate.format(dayFormat)}",
                         scheduleNote = scheduleNote,
@@ -369,7 +391,6 @@ fun TodayScreen(
                             }
                             }
                         })
-                    }
                 }
             }
             item { Text("Tap to check in, use the ··· menu for one-tap skip or missed, or hold to set a count or note. Rest days protect your chain.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp)) }
@@ -393,6 +414,7 @@ fun TodayScreen(
         item(key = "activity-section") {
             ActivitySection(state, vm, date)
         }
+    }
     }
     if (showDate) DateSelectionDialog(date, latest = state.today, onDismiss = { showDate = false }, onSelect = { selected = it.toString(); focusUnmarked = false; showDate = false })
     editingLogId?.let { id -> state.habits.firstOrNull { it.id == id }?.let { habit ->

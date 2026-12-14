@@ -80,7 +80,7 @@ fun CheckInButton(
     val scale by animateFloatAsState(if (preferences.animationsEnabled && status == LogStatus.COMPLETED) 1.05f else 1f,
         animationSpec = if (preferences.animationsEnabled) tween(180) else snap(), label = "checkScale")
     val foreground = if (!enabled) MaterialTheme.colorScheme.onSurfaceVariant else when (status) {
-        LogStatus.COMPLETED -> MaterialTheme.colorScheme.onSecondary
+        LogStatus.COMPLETED -> Color.White
         LogStatus.FAILED -> almanac.terracotta
         LogStatus.SKIPPED -> MaterialTheme.colorScheme.tertiary
         LogStatus.IN_PROGRESS -> MaterialTheme.colorScheme.onSurface
@@ -88,13 +88,20 @@ fun CheckInButton(
     }
     val borderColor = when (status) {
         LogStatus.IN_PROGRESS -> sage
-        null -> hairline
+        null -> almanac.glassRimTop
         else -> Color.Transparent
     }
-    val borderWidth = if (status == LogStatus.IN_PROGRESS || status == null) 2.dp else 0.dp
+    val borderWidth = if (status == LogStatus.IN_PROGRESS || status == null) 1.5.dp else 0.dp
     Box(
-        modifier.size(58.dp).scale(scale).clip(CircleShape)
-            .background(if (enabled) background else MaterialTheme.colorScheme.surface)
+        modifier.size(52.dp).scale(scale).clip(CircleShape)
+            .background(
+                when {
+                    !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    status == LogStatus.COMPLETED -> Color.Transparent
+                    status == null -> if (almanac.isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+                    else -> background
+                }
+            )
             .then(
                 if (!enabled) Modifier.drawBehind {
                     val stroke = 1.dp.toPx()
@@ -103,7 +110,7 @@ fun CheckInButton(
                         radius = (size.minDimension - stroke) / 2f,
                         style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
                     )
-                } else Modifier.border(borderWidth, borderColor, CircleShape)
+                } else if (status != LogStatus.COMPLETED) Modifier.border(borderWidth, borderColor, CircleShape) else Modifier
             )
             .semantics {
                 contentDescription = label
@@ -125,16 +132,27 @@ fun CheckInButton(
                 onLongClick = { if (preferences.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() }
             ), contentAlignment = Alignment.Center
     ) {
-        if (status == LogStatus.IN_PROGRESS && progressFraction != null) {
-            CircularProgressIndicator(progress = { progressFraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxSize().padding(3.dp),
-                color = sage, strokeWidth = 2.dp, trackColor = sage.copy(alpha = .15f))
-        }
-        when (status) {
-            LogStatus.COMPLETED -> Icon(Icons.Rounded.Check, "Completed", tint = foreground, modifier = Modifier.size(28.dp))
-            LogStatus.SKIPPED -> Icon(Icons.Rounded.Remove, "Skipped", tint = foreground)
-            LogStatus.FAILED -> Icon(Icons.Rounded.Close, "Missed", tint = foreground)
-            LogStatus.IN_PROGRESS -> Text("+", color = foreground, fontSize = 28.sp, fontWeight = FontWeight.Light)
-            null -> Text("+", color = foreground, fontSize = 30.sp, fontWeight = FontWeight.Light)
+        if (status == LogStatus.COMPLETED && enabled) {
+            StudioOrb3D(
+                size = 52.dp,
+                topColor = Color(0xFF5CFFB9),
+                midColor = Color(0xFF10B981),
+                deepColor = Color(0xFF053B28)
+            ) {
+                Icon(Icons.Rounded.Check, "Completed", tint = Color.White, modifier = Modifier.size(26.dp))
+            }
+        } else {
+            if (status == LogStatus.IN_PROGRESS && progressFraction != null) {
+                CircularProgressIndicator(progress = { progressFraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxSize().padding(3.dp),
+                    color = sage, strokeWidth = 2.5.dp, trackColor = sage.copy(alpha = .18f))
+            }
+            when (status) {
+                LogStatus.COMPLETED -> Icon(Icons.Rounded.Check, "Completed", tint = foreground, modifier = Modifier.size(26.dp))
+                LogStatus.SKIPPED -> Icon(Icons.Rounded.Remove, "Skipped", tint = foreground)
+                LogStatus.FAILED -> Icon(Icons.Rounded.Close, "Missed", tint = foreground)
+                LogStatus.IN_PROGRESS -> Text("+", color = foreground, fontSize = 26.sp, fontWeight = FontWeight.Light)
+                null -> Text("+", color = foreground, fontSize = 26.sp, fontWeight = FontWeight.Light)
+            }
         }
     }
 }
@@ -157,27 +175,53 @@ fun HabitCard(
     scheduleNote: String? = null
 ) {
     val accent = habitColor(habit.colorHex)
-    val cardBorderColor = when {
-        nudged -> MaterialTheme.colorScheme.tertiary
-        status == LogStatus.COMPLETED -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.outlineVariant
+    val almanac = almanacColors()
+    val rimAccent = when {
+        nudged -> almanac.gold
+        status == LogStatus.COMPLETED -> almanac.emerald
+        else -> null
     }
-    OutlinedCard(
+    val cardTint = when {
+        status == LogStatus.COMPLETED && almanac.isDark -> Color(0xB310211B)
+        status == LogStatus.COMPLETED -> Color(0xEBFFFFFF)
+        else -> null
+    }
+    LiquidGlassCard(
         onClick = onOpen,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.outlinedCardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(if (nudged) 2.dp else 1.dp, cardBorderColor)
+        shape = RoundedCornerShape(22.dp),
+        tint = cardTint,
+        rimAccent = rimAccent,
+        borderWidth = if (nudged) 1.75.dp else 1.dp
     ) {
         BoxWithConstraints {
-            val compact = maxWidth < 360.dp
-            Row(Modifier.padding(if (compact) PaddingValues(12.dp) else PaddingValues(horizontal = 15.dp, vertical = 14.dp)), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+            val compact = maxWidth < 340.dp
+            Row(
+                Modifier.padding(if (compact) PaddingValues(12.dp) else PaddingValues(horizontal = 15.dp, vertical = 14.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+            ) {
                 if (dragHandle != null) dragHandle()
-                if (!compact) Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = .14f))
-                    .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-                    Text(habit.icon, fontSize = 24.sp)
+                if (!compact) {
+                    val topTint = Color(
+                        red = (accent.red * 0.65f + 0.35f).coerceIn(0f, 1f),
+                        green = (accent.green * 0.65f + 0.35f).coerceIn(0f, 1f),
+                        blue = (accent.blue * 0.65f + 0.35f).coerceIn(0f, 1f)
+                    )
+                    val deepTint = Color(
+                        red = (accent.red * 0.32f).coerceIn(0f, 1f),
+                        green = (accent.green * 0.32f).coerceIn(0f, 1f),
+                        blue = (accent.blue * 0.32f).coerceIn(0f, 1f)
+                    )
+                    StudioOrb3D(
+                        size = 44.dp,
+                        topColor = topTint,
+                        midColor = accent,
+                        deepColor = deepTint,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    ) {
+                        Text(habit.icon, fontSize = 20.sp)
+                    }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -185,17 +229,18 @@ fun HabitCard(
                         Text(habit.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text("$dayLabel · ${habit.category}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$dayLabel · ${habit.category}", style = MaterialTheme.typography.labelMedium,
+                        color = if (status == LogStatus.COMPLETED) almanac.emerald else MaterialTheme.colorScheme.onSurfaceVariant)
                     scheduleNote?.let { note -> Text(note, style = AlmanacType.monoData, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (habit.targetCount > 1) {
                         val frac = (progress.toFloat() / habit.targetCount.coerceAtLeast(1)).coerceIn(0f, 1f)
                         Text("$progress / ${habit.targetCount} ${habit.targetUnit}",
-                            style = AlmanacType.monoData, color = MaterialTheme.colorScheme.primary)
-                        LinearProgressIndicator(
-                            progress = { frac },
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                            color = MaterialTheme.colorScheme.secondary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            style = AlmanacType.monoData, color = almanac.emerald)
+                        LuminousProgressBar(
+                            progress = frac,
+                            startColor = almanac.sapphire,
+                            endColor = almanac.emerald,
+                            height = 6.dp
                         )
                     }
                     if (!stackLabel.isNullOrBlank()) Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

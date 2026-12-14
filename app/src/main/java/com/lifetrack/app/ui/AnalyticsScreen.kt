@@ -36,7 +36,11 @@ import com.lifetrack.app.data.LogStatus
 import com.lifetrack.app.domain.Achievements
 import com.lifetrack.app.domain.Analytics
 import com.lifetrack.app.domain.ProgressTracking
+import com.lifetrack.app.ui.components.GlowingProgressRing
 import com.lifetrack.app.ui.components.HeatmapWidget
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
+import com.lifetrack.app.ui.components.analyticsAmbientOrbs
 import com.lifetrack.app.ui.components.moodEmoji
 import com.lifetrack.app.ui.components.moodLabel
 import java.time.LocalDate
@@ -60,9 +64,14 @@ fun AnalyticsScreen(habits: List<Habit>, logs: List<HabitLog>, today: LocalDate,
     val leaderboard = remember(habits, logs, today, pauses, streakProtections) {
         active.map { it to Analytics.currentStreak(it, logs, today, pauses, streakProtections) }.filter { it.second > 0 }.sortedByDescending { it.second }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text("Analytics", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("You are your only competition.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val almanac = almanacColors()
+    LiquidGlassCanvas(orbs = analyticsAmbientOrbs()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("YOU VS. YOU · TELEMETRY", style = AlmanacType.labelCaps, color = almanac.amethyst)
+            Text("Analytics", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+            Text("You are your only competition.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         // The achievements flow emits after first collection; falling back to the static
         // catalogue size keeps the summary truthful ("0 / 13") during that first frame
         // instead of flashing "of 0" — same pattern as AchievementsScreen. Rendered
@@ -192,42 +201,48 @@ fun AnalyticsScreen(habits: List<Habit>, logs: List<HabitLog>, today: LocalDate,
         }
         Spacer(Modifier.height(12.dp))
     }
+    }
 }
 
-/** Flight Recorder: flat ruled section — a thin measurement rule instead of a card. */
+/** Liquid Glass panel container for Analytics sections. */
 @Composable
 fun AnalyticsPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-        Column(Modifier.padding(top = 16.dp, bottom = 6.dp), content = content)
+    LiquidGlassCard(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+        Column(Modifier.padding(16.dp), content = content)
     }
 }
 
 @Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier) {
-    // Ruled-panel variant of the Almanac stat well — note the (label, value) argument
-    // order differs from components/AlmanacStat.kt's (value, label); see its KDoc.
-    AnalyticsPanel(modifier) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(6.dp))
-        Text(value, style = AlmanacType.monoMetric, color = MaterialTheme.colorScheme.onSurface)
+    LiquidGlassCard(modifier = modifier, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = AlmanacType.monoMetric, color = MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
 @Composable
 private fun ProgressRing(label: String, rate: Analytics.Rate) {
-    val sage = MaterialTheme.colorScheme.secondary
-    val track = MaterialTheme.colorScheme.outlineVariant
+    val almanac = almanacColors()
+    val (startCol, endCol) = when (label) {
+        "Today" -> almanac.emerald to almanac.sapphire
+        "This week" -> almanac.sapphire to almanac.amethyst
+        else -> almanac.gold to almanac.coral
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(if (LocalDensity.current.fontScale > 1.4f) 104.dp else 74.dp).semantics { contentDescription = if (rate.opportunities == 0L) "$label: no unskipped habits due" else "$label: ${rate.percent} percent, ${rate.completed} of ${rate.opportunities} completed" }, contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().padding(5.dp)) {
-                val stroke = 7.dp.toPx()
-                drawArc(track, -90f, 360f, false, style = Stroke(stroke, cap = StrokeCap.Round))
-                if (rate.fraction > 0f) drawArc(sage, -90f, 360f * rate.fraction, false, style = Stroke(stroke, cap = StrokeCap.Round))
+        GlowingProgressRing(
+            progress = rate.fraction,
+            startColor = startCol,
+            endColor = endCol,
+            centerText = if (rate.opportunities == 0L) "—" else "${rate.percent}%",
+            size = if (LocalDensity.current.fontScale > 1.4f) 104.dp else 74.dp,
+            modifier = Modifier.semantics {
+                contentDescription = if (rate.opportunities == 0L) "$label: no unskipped habits due"
+                else "$label: ${rate.percent} percent, ${rate.completed} of ${rate.opportunities} completed"
             }
-            Text(if (rate.opportunities == 0L) "—" else "${rate.percent}%", style = MaterialTheme.typography.titleMedium.copy(fontFamily = AlmanacFonts.mono, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
-        }
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        )
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text(if (rate.opportunities == 0L) (if (rate.skipped > 0L) "All skipped" else "None due") else "${rate.completed}/${rate.opportunities}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -279,7 +294,7 @@ private fun ComparisonRow(label: String, current: Analytics.Rate, previous: Anal
     }
 }
 
-private val categoryPalette = listOf(Color(0xFF454039), Color(0xFF686258), Color(0xFF8C8479), Color(0xFFA39E95), Color(0xFFBDB5A8), Color(0xFFD8D0C3))
+private val categoryPalette = listOf(Color(0xFF24E59C), Color(0xFF4F9BFF), Color(0xFFFFB547), Color(0xFFA370FF), Color(0xFFFF6B57), Color(0xFF38BDF8))
 
 @Composable
 private fun CategoryDonut(habits: List<Habit>, logs: List<HabitLog>, today: LocalDate, pauses: List<HabitPause>) {

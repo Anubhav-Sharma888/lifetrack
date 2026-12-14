@@ -37,6 +37,8 @@ import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import com.lifetrack.app.data.BackupFileKind
+import com.lifetrack.app.ui.components.FloatingLiquidGlassDock
+import com.lifetrack.app.ui.components.GlassNavDestination
 import kotlinx.coroutines.launch
 import kotlin.math.sin
 
@@ -123,44 +125,29 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
         AppLockGate(enabled = state.settings.appLockEnabled) {
         routeState.SaveableStateProvider("app-content") {
         Box(Modifier.fillMaxSize()) {
+            val almanac = almanacColors()
             Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbar) },
                 bottomBar = {
                     if (route in listOf("today", "activities", "analytics", "goals", "settings")) {
-                        Column {
-                            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 0.dp
-                            ) {
-                                val navColors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                listOf(
-                                    Triple("today", "Today", Icons.Outlined.CheckCircle),
-                                    Triple("activities", "Activities", Icons.AutoMirrored.Outlined.DirectionsRun),
-                                    Triple("analytics", "Analytics", Icons.Outlined.Insights),
-                                    Triple("goals", "Goals", Icons.Outlined.Flag),
-                                    Triple("settings", "Settings", Icons.Outlined.Settings)
-                                ).forEach { (destination, label, icon) ->
-                                    NavigationBarItem(
-                                        selected = route == destination,
-                                        onClick = { nav.navigate(destination) {
-                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        } },
-                                        icon = { Icon(icon, contentDescription = null) },
-                                        label = { Text(label) },
-                                        colors = navColors
-                                    )
+                        FloatingLiquidGlassDock(
+                            destinations = listOf(
+                                GlassNavDestination("today", "Today", Icons.Outlined.CheckCircle, almanac.emerald),
+                                GlassNavDestination("activities", "Activities", Icons.AutoMirrored.Outlined.DirectionsRun, almanac.gold),
+                                GlassNavDestination("goals", "Goals", Icons.Outlined.Flag, almanac.sapphire),
+                                GlassNavDestination("analytics", "Analytics", Icons.Outlined.Insights, almanac.amethyst),
+                                GlassNavDestination("settings", "Settings", Icons.Outlined.Settings, almanac.emerald)
+                            ),
+                            currentRoute = route,
+                            onSelect = { destination ->
+                                nav.navigate(destination) {
+                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
                             }
-                        }
+                        )
                     }
                 }
             ) { padding ->

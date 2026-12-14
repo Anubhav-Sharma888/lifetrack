@@ -218,7 +218,7 @@ data class AchievementAcknowledgment(
 data class AppSettings(
     @Required @PrimaryKey val id: Int = 1,
     @Required val theme: String = "SYSTEM",
-    @Required val dynamicColor: Boolean = true,
+    @Required val dynamicColor: Boolean = false,
     @Required val backupReminder: Boolean = false,
     @Required val lastExportAt: Long? = null,
     @ColumnInfo(defaultValue = "1") val hapticsEnabled: Boolean = true,

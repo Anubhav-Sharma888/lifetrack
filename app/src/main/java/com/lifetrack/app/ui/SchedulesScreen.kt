@@ -33,6 +33,9 @@ import com.lifetrack.app.data.HabitLog
 import com.lifetrack.app.data.HabitPause
 import com.lifetrack.app.data.ScheduleMode
 import com.lifetrack.app.domain.Scheduling
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.goalsAmbientOrbs
+import androidx.compose.ui.graphics.Color
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -56,9 +59,17 @@ internal fun SchedulesScreen(state: LifeTrackState, vm: HabitViewModel, onBack: 
         if (!granted) permissionMessage = "Notifications are off. Enable them in Android settings, then set a reminder here."
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Schedules & Reminders") }, navigationIcon = {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-    }) }) { padding ->
+    LiquidGlassCanvas(orbs = goalsAmbientOrbs()) {
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                title = { Text("Schedules & Reminders") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }
+            )
+        }
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
@@ -102,6 +113,7 @@ internal fun SchedulesScreen(state: LifeTrackState, vm: HabitViewModel, onBack: 
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
     }
 
     if (editingDaily) {

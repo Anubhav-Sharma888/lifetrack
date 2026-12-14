@@ -47,6 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lifetrack.app.data.GoalSessionStatus
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
+import com.lifetrack.app.ui.components.goalsAmbientOrbs
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
 import java.time.ZoneId
 
 /** The session detail screen: planned vs actual, explicit start/complete/cancel actions. */
@@ -64,8 +69,12 @@ internal fun SessionDetailScreen(uuid: String, vm: SessionViewModel = hiltViewMo
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showCancelConfirm by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(topBar = {
+    LiquidGlassCanvas(orbs = goalsAmbientOrbs()) {
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             title = { Text("Session") },
             navigationIcon = {
                 IconButton(onClick = onBack) {
@@ -116,10 +125,7 @@ internal fun SessionDetailScreen(uuid: String, vm: SessionViewModel = hiltViewMo
                     GoalSessionStatus.CANCELED -> "Canceled"
                 }
                 SessionStatusBadge(stateLabel, vm.isAwaitingReview(session))
-                Card(
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Planned window", style = MaterialTheme.typography.titleSmall)
                         Text("${session.plannedStartDate.format(dateFormatter)} · " +
@@ -210,6 +216,7 @@ internal fun SessionDetailScreen(uuid: String, vm: SessionViewModel = hiltViewMo
                 }
             }
         }
+    }
     }
     if (showCancelConfirm && session != null) {
         ConfirmDialog(

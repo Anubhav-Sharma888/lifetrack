@@ -30,6 +30,12 @@ import com.lifetrack.app.domain.Scheduling
 import com.lifetrack.app.ui.components.AlmanacStat
 import com.lifetrack.app.ui.components.CompletionTrend
 import com.lifetrack.app.ui.components.HeatmapWidget
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.StudioOrb3D
+import com.lifetrack.app.ui.components.defaultTodayOrbs
+import com.lifetrack.app.ui.components.habitColor
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -72,14 +78,30 @@ fun HabitDetailScreen(id: Long, state: LifeTrackState, vm: HabitViewModel, onBac
             Analytics.bestStreak(habit, ownLogs, state.today, state.pauses, state.streakProtections)
     }
     val spent = state.freezes.any { it.month == YearMonth.from(date).toString() }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Your journey") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }, actions = {
-            IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, "Edit habit") }
-        })
-    }) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Text(habit.icon, style = MaterialTheme.typography.displayMedium, modifier = Modifier.clearAndSetSemantics {})
-            Text(habit.name, style = MaterialTheme.typography.headlineLarge)
+    val accent = habitColor(habit.colorHex)
+    LiquidGlassCanvas(orbs = defaultTodayOrbs()) {
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                title = { Text("Your journey") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                actions = { IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, "Edit habit") } }
+            )
+        }
+    ) { padding ->
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            StudioOrb3D(
+                size = 64.dp,
+                topColor = Color((accent.red * 0.65f + 0.35f).coerceIn(0f, 1f), (accent.green * 0.65f + 0.35f).coerceIn(0f, 1f), (accent.blue * 0.65f + 0.35f).coerceIn(0f, 1f)),
+                midColor = accent,
+                deepColor = Color(accent.red * 0.32f, accent.green * 0.32f, accent.blue * 0.32f),
+                modifier = Modifier.clearAndSetSemantics {}
+            ) {
+                Text(habit.icon, fontSize = 28.sp)
+            }
+            Text(habit.name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
             Text("${habit.category} · Started ${habit.startDate.format(scheduleDateFormat)}", style = AlmanacType.monoData, color = MaterialTheme.colorScheme.onSurfaceVariant)
             habit.description?.let { Text(it) }
             habit.afterHabitId?.let { parent -> state.habits.firstOrNull { it.id == parent }?.let { Text("After I ${it.name}, I will ${habit.name}.", color = MaterialTheme.colorScheme.primary) } }
@@ -248,6 +270,7 @@ fun HabitDetailScreen(id: Long, state: LifeTrackState, vm: HabitViewModel, onBac
                 Text("Delete habit permanently", color = almanacColors().terracotta, textDecoration = TextDecoration.Underline)
             }
         }
+    }
     }
     if (showDate) DateSelectionDialog(date, latest = state.today, onDismiss = { showDate = false }, onSelect = { selected = it.toString(); showDate = false })
     if (showLog) LogEditorDialog(habit, date, log, vm, onDismiss = { showLog = false }, initialStatus = log?.status ?: LogStatus.COMPLETED)

@@ -50,6 +50,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import com.lifetrack.app.ui.components.GlassPillBadge
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
+import com.lifetrack.app.ui.components.LuminousProgressBar
+import com.lifetrack.app.ui.components.StudioOrb3D
+import com.lifetrack.app.ui.components.trophiesAmbientOrbs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,12 +135,18 @@ fun AchievementsScreen(
     val blankSlate = state.habits.isEmpty() && state.activities.isEmpty() && state.reflections.isEmpty()
     var openDetailId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Scaffold(modifier = modifier, topBar = {
-        TopAppBar(
-            title = { Text("Achievements") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }
-        )
-    }) { padding ->
+    LiquidGlassCanvas(orbs = trophiesAmbientOrbs()) {
+    Scaffold(
+        modifier = modifier,
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                title = { Text("Achievements") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }
+            )
+        }
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
@@ -162,6 +176,7 @@ fun AchievementsScreen(
             }
         }
     }
+    }
     openDetailId?.let { id ->
         achievements.firstOrNull { it.definition.id == id }?.let { selected ->
             AchievementDetailDialog(progress = selected, onDismiss = { openDetailId = null })
@@ -172,27 +187,41 @@ fun AchievementsScreen(
 /** Large earned summary: "X of Y achieved", the percentage in mono, the sage progress line. */
 @Composable
 private fun EarnedSummary(earned: Int, total: Int, percent: Int, fraction: Float, recentTitles: List<String>) {
-    Surface(
+    val almanac = almanacColors()
+    LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, almanacColors().rule)
+        shape = RoundedCornerShape(24.dp),
+        tint = if (almanac.isDark) Color(0xCC241B0D) else Color(0xEBFFFFFF),
+        rimAccent = almanac.gold
     ) {
         Column(
-            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                "$earned of $total achieved",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text("$percent%", style = AlmanacType.monoMetric, color = MaterialTheme.colorScheme.onSurface)
-            LinearProgressIndicator(
-                progress = { fraction.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clearAndSetSemantics { },
-                color = MaterialTheme.colorScheme.secondary,
-                trackColor = MaterialTheme.colorScheme.outlineVariant
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "$earned of $total achieved",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text("$percent%", style = AlmanacType.monoMetric, color = almanac.gold)
+                }
+                StudioOrb3D(
+                    size = 56.dp,
+                    topColor = Color(0xFFFFE07D),
+                    midColor = Color(0xFFF59E0B),
+                    deepColor = Color(0xFF522503)
+                ) {
+                    Icon(Icons.Outlined.EmojiEvents, contentDescription = null, modifier = Modifier.size(26.dp), tint = Color.White)
+                }
+            }
+            LuminousProgressBar(
+                progress = fraction.coerceIn(0f, 1f),
+                startColor = almanac.gold,
+                endColor = almanac.emerald,
+                height = 6.dp,
+                modifier = Modifier.clearAndSetSemantics { }
             )
             if (recentTitles.isNotEmpty()) {
                 Text("Recently unlocked", style = AlmanacType.labelCaps, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -266,35 +295,42 @@ private fun SectionHeader(title: String) {
 @Composable
 private fun AchievementCard(progress: Achievements.Progress, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val definition = progress.definition
-    val iconTint = if (progress.achieved) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val almanac = almanacColors()
+    val (topCol, midCol, deepCol, accent) = when (definition.category) {
+        AchievementCategory.HABIT_COMPLETION -> listOf(Color(0xFF5CFFB9), Color(0xFF10B981), Color(0xFF053B28), almanac.emerald)
+        AchievementCategory.CONSISTENCY -> listOf(Color(0xFFFFE07D), Color(0xFFF59E0B), Color(0xFF522503), almanac.gold)
+        AchievementCategory.ACTIVITY -> listOf(Color(0xFF8AC0FF), Color(0xFF2D7FF9), Color(0xFF0B2459), almanac.sapphire)
+        AchievementCategory.REFLECTION -> listOf(Color(0xFFD4B3FF), Color(0xFF8B4FFF), Color(0xFF2A0E5E), almanac.amethyst)
     }
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, almanacColors().rule)
+        shape = RoundedCornerShape(22.dp),
+        rimAccent = if (progress.achieved) accent else null
     ) {
         Row(
             Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 48.dp)
                 .clickable(onClickLabel = "View details", role = Role.Button) { onOpen() }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        categoryIcon(definition.category),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = iconTint
-                    )
+                if (progress.achieved) {
+                    StudioOrb3D(size = 46.dp, topColor = topCol, midColor = midCol, deepColor = deepCol) {
+                        Icon(categoryIcon(definition.category), contentDescription = null, modifier = Modifier.size(22.dp), tint = Color.White)
+                    }
+                } else {
+                    Box(
+                        Modifier.size(46.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            categoryIcon(definition.category),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -458,43 +494,50 @@ fun NextMilestoneCard(progress: Achievements.Progress, modifier: Modifier = Modi
     val definition = progress.definition
     val target = definition.target
     val fraction = if (target > 0L) (progress.current.toFloat() / target).coerceIn(0f, 1f) else 0f
-    Surface(
+    val almanac = almanacColors()
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth().then(
             if (onClick != null) Modifier.clickable(onClickLabel = "View all achievements", role = Role.Button) { onClick() } else Modifier
         ),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, almanacColors().rule)
+        shape = RoundedCornerShape(22.dp),
+        rimAccent = almanac.gold
     ) {
-        Column(
-            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            StudioOrb3D(
+                size = 38.dp,
+                topColor = Color(0xFFFFE07D),
+                midColor = Color(0xFFF59E0B),
+                deepColor = Color(0xFF522503)
             ) {
-                Text(
-                    "Next milestone · ${definition.title}",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "${progress.current} / $target",
-                    style = AlmanacType.monoData,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                Icon(Icons.Outlined.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Next milestone · ${definition.title}",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    GlassPillBadge("${progress.current} / $target", almanac.gold)
+                }
+                LuminousProgressBar(
+                    progress = fraction,
+                    startColor = almanac.gold,
+                    endColor = almanac.emerald,
+                    height = 5.dp,
+                    modifier = Modifier.clearAndSetSemantics { }
                 )
             }
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clearAndSetSemantics { },
-                color = MaterialTheme.colorScheme.secondary,
-                trackColor = MaterialTheme.colorScheme.outlineVariant
-            )
         }
     }
 }

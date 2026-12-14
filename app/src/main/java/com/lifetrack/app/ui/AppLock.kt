@@ -42,6 +42,14 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.lifetrack.app.ui.components.GlassPillBadge
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.StudioOrb3D
+import com.lifetrack.app.ui.components.defaultTodayOrbs
 
 /** Enrolling any screen lock or fingerprint is required before app lock can be turned on. */
 internal fun appLockAvailable(context: android.content.Context): Boolean =
@@ -149,29 +157,48 @@ fun AppLockGate(enabled: Boolean, content: @Composable () -> Unit) {
     LaunchedEffect(lockGeneration) { if (locked && !promptInFlight) authenticate() }
 
     if (!locked) { content(); return }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    val almanac = almanacColors()
+    LiquidGlassCanvas(orbs = defaultTodayOrbs()) {
         Column(
             Modifier.fillMaxSize().padding(32.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(Icons.Outlined.Lock, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(16.dp))
-            Text("LifeTrack is locked", style = MaterialTheme.typography.headlineMedium,
+            StudioOrb3D(
+                size = 104.dp,
+                topColor = Color(0xFF5CFFB9),
+                midColor = Color(0xFF12B87A),
+                deepColor = Color(0xFF053B28)
+            ) {
+                Icon(Icons.Outlined.Lock, null, Modifier.size(44.dp), tint = Color.White)
+            }
+            Spacer(Modifier.height(22.dp))
+            Text("LifeTrack is locked", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.semantics { contentDescription = "LifeTrack is locked" })
+            Spacer(Modifier.height(6.dp))
             Text("Your habits, notes and history stay private.", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             failureMessage?.let { message ->
                 Spacer(Modifier.height(12.dp))
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             Spacer(Modifier.height(24.dp))
             if (promptInFlight) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.height(8.dp))
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = almanac.emerald)
+                Spacer(Modifier.height(10.dp))
             }
-            Button(onClick = ::authenticate, enabled = !promptInFlight, modifier = Modifier.heightIn(min = 48.dp)) { Text("Unlock") }
+            Button(
+                onClick = ::authenticate,
+                enabled = !promptInFlight,
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.heightIn(min = 50.dp)
+            ) {
+                Text("Unlock", Modifier.padding(horizontal = 24.dp), fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(16.dp))
+            GlassPillBadge("100% OFFLINE · LOCAL VAULT", almanac.emerald)
         }
     }
 }

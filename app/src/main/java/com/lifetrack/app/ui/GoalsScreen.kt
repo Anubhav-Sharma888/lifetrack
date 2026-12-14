@@ -36,6 +36,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import com.lifetrack.app.ui.components.GlassPillBadge
+import com.lifetrack.app.ui.components.GlassUtilityPill
+import com.lifetrack.app.ui.components.GlowingProgressRing
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
+import com.lifetrack.app.ui.components.LuminousProgressBar
+import com.lifetrack.app.ui.components.goalsAmbientOrbs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,16 +71,27 @@ internal fun GoalsScreen(vm: GoalViewModel, onAdd: () -> Unit, onOpen: (Long) ->
     LaunchedEffect(Unit) { vm.refreshToday() }
     val dateFormatter = rememberRowDateFormatter()
 
+    val almanac = almanacColors()
+    LiquidGlassCanvas(orbs = goalsAmbientOrbs()) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("Goals") },
-                actions = {
-                    IconButton(onClick = onSessions) {
-                        Icon(Icons.Outlined.EventNote, contentDescription = "Study sessions")
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                title = {
+                    Column {
+                        Text("ROADMAPS & MILESTONES", style = AlmanacType.labelCaps, color = almanac.sapphire)
+                        Text("Goals", style = MaterialTheme.typography.headlineMedium)
                     }
-                    IconButton(onClick = onImport) {
-                        Icon(Icons.Outlined.UploadFile, contentDescription = "Import Goal Plan")
+                },
+                actions = {
+                    GlassUtilityPill(modifier = Modifier.padding(end = 12.dp)) {
+                        IconButton(onClick = onSessions) {
+                            Icon(Icons.Outlined.EventNote, contentDescription = "Study sessions", tint = almanac.sapphire)
+                        }
+                        IconButton(onClick = onImport) {
+                            Icon(Icons.Outlined.UploadFile, contentDescription = "Import Goal Plan", tint = almanac.emerald)
+                        }
                     }
                 }
             )
@@ -79,6 +99,9 @@ internal fun GoalsScreen(vm: GoalViewModel, onAdd: () -> Unit, onOpen: (Long) ->
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAdd,
+                containerColor = almanac.sapphire,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(999.dp),
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 text = { Text("New goal") }
             )
@@ -114,30 +137,37 @@ internal fun GoalsScreen(vm: GoalViewModel, onAdd: () -> Unit, onOpen: (Long) ->
                         val totalTasksAll = hub.cards.sumOf { it.totalTasks }
                         val doneTasksAll = hub.cards.sumOf { it.completedTasks }
                         val overallRatio = if (totalTasksAll > 0) doneTasksAll.toFloat() / totalTasksAll else 0f
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = almanacColors().indigo,
-                            shadowElevation = 2.dp,
+                        val overallPct = (overallRatio * 100f).toInt().coerceIn(0, 100)
+                        LiquidGlassCard(
+                            shape = RoundedCornerShape(26.dp),
+                            tint = if (almanac.isDark) Color(0xCC111B2E) else Color(0xEBFFFFFF),
+                            rimAccent = almanac.sapphire,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    "${hub.cards.size} ${if (hub.cards.size == 1) "Roadmap" else "Roadmaps"}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = androidx.compose.ui.graphics.Color.White
-                                )
-                                Text(
-                                    if (totalTasksAll > 0) "$doneTasksAll of $totalTasksAll tasks completed across shown goals"
-                                    else "Add phases and tasks to track real progress",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = androidx.compose.ui.graphics.Color(0xFFD5E3F7)
-                                )
+                            Row(
+                                Modifier.padding(18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "${hub.cards.size} ${if (hub.cards.size == 1) "Active Roadmap" else "Active Roadmaps"}",
+                                        style = MaterialTheme.typography.titleLarge
+                                    )
+                                    Text(
+                                        if (totalTasksAll > 0) "$doneTasksAll of $totalTasksAll tasks completed"
+                                        else "Add phases and tasks to track real progress",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 if (totalTasksAll > 0) {
-                                    LinearProgressIndicator(
-                                        progress = { overallRatio.coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
-                                        color = androidx.compose.ui.graphics.Color.White,
-                                        trackColor = androidx.compose.ui.graphics.Color(0xFF5170A0)
+                                    GlowingProgressRing(
+                                        progress = overallRatio,
+                                        startColor = almanac.sapphire,
+                                        endColor = almanac.amethyst,
+                                        centerText = "$overallPct%",
+                                        size = 68.dp
                                     )
                                 }
                             }
@@ -149,6 +179,7 @@ internal fun GoalsScreen(vm: GoalViewModel, onAdd: () -> Unit, onOpen: (Long) ->
                 }
             }
         }
+    }
     }
 }
 
@@ -188,16 +219,14 @@ private fun GoalCard(card: GoalCardState, dateFormatter: DateTimeFormatter, modi
     val overdue = if (card.overdueTasks > 0) "${card.overdueTasks} overdue" else null
     val cardDescription = "${goal.title}. $statusLabel${if (goal.isArchived) ", archived" else ""}. " +
         "$summary${overdue?.let { ", $it" } ?: ""}"
-    Card(
+    val almanac = almanacColors()
+    LiquidGlassCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = cardDescription },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(24.dp),
+        rimAccent = if (overdue != null) almanac.coral else null
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(goal.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusBadge(statusLabel, archived = goal.isArchived)
                 Text(goal.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -205,16 +234,17 @@ private fun GoalCard(card: GoalCardState, dateFormatter: DateTimeFormatter, modi
                     Text("By ${it.format(dateFormatter)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            Text(goal.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(summary, style = MaterialTheme.typography.bodyMedium)
             val rate = com.lifetrack.app.domain.GoalProgress.completionRate(card.completedTasks, card.totalTasks)
             if (rate != null) {
                 Text("Task progress: $rate% (${card.completedTasks} of ${card.totalTasks} tasks complete)",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LinearProgressIndicator(
-                    progress = { (rate / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
-                    color = MaterialTheme.colorScheme.secondary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                LuminousProgressBar(
+                    progress = (rate / 100f).coerceIn(0f, 1f),
+                    startColor = almanac.emerald,
+                    endColor = almanac.sapphire,
+                    height = 7.dp
                 )
             }
             card.currentPhaseName?.let {
@@ -223,7 +253,7 @@ private fun GoalCard(card: GoalCardState, dateFormatter: DateTimeFormatter, modi
                 Text("Next phase: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (overdue != null) {
-                Text(overdue, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                GlassPillBadge(overdue, almanac.coral)
             }
         }
     }
@@ -231,19 +261,15 @@ private fun GoalCard(card: GoalCardState, dateFormatter: DateTimeFormatter, modi
 
 @Composable
 internal fun StatusBadge(statusLabel: String, archived: Boolean) {
-    val colors = when {
-        archived -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-        statusLabel == "Active" -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        statusLabel == "Completed" -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    val almanac = almanacColors()
+    val accent = when {
+        archived -> MaterialTheme.colorScheme.onSurfaceVariant
+        statusLabel == "Active" -> almanac.emerald
+        statusLabel == "Completed" -> almanac.sapphire
+        statusLabel == "Paused" -> almanac.gold
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Text(
-        statusLabel + if (archived) " · archived" else "",
-        style = MaterialTheme.typography.labelSmall,
-        color = colors.second,
-        modifier = Modifier.heightIn(min = 24.dp).background(color = colors.first, shape = RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp, vertical = 3.dp)
-    )
+    GlassPillBadge(statusLabel + if (archived) " · archived" else "", accent)
 }
 
 @Composable

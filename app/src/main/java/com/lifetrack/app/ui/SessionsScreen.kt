@@ -31,6 +31,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import com.lifetrack.app.ui.components.GlassPillBadge
+import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
+import com.lifetrack.app.ui.components.goalsAmbientOrbs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -66,9 +72,13 @@ internal fun SessionsScreen(vm: SessionViewModel = hiltViewModel(), onBack: () -
     val dateFormatter = rememberRowDateFormatter()
     val timeFormatter = rememberTimeFormatter()
 
+    val almanac = almanacColors()
+    LiquidGlassCanvas(orbs = goalsAmbientOrbs()) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text("Study sessions") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -80,6 +90,9 @@ internal fun SessionsScreen(vm: SessionViewModel = hiltViewModel(), onBack: () -
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAdd,
+                containerColor = almanac.sapphire,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(999.dp),
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 text = { Text("Schedule session") }
             )
@@ -130,6 +143,7 @@ internal fun SessionsScreen(vm: SessionViewModel = hiltViewModel(), onBack: () -
             }
         }
     }
+    }
 }
 
 @Composable
@@ -159,23 +173,22 @@ private fun SessionCard(card: SessionCardState, dateFormatter: DateTimeFormatter
     val almanac = almanacColors()
     val isReview = card.bucket == SessionBucket.AWAITING_REVIEW
     val isInProgress = state == GoalSessionStatus.IN_PROGRESS
-    val containerColor = when {
-        isReview -> almanac.terracottaWash
-        isInProgress -> almanac.indigoWash
-        else -> MaterialTheme.colorScheme.surface
+    val cardTint = when {
+        isReview -> if (almanac.isDark) Color(0xCC2A1210) else Color(0xEBFEE2E2)
+        isInProgress -> if (almanac.isDark) Color(0xD9111E36) else Color(0xEBDBEAFE)
+        else -> null
     }
-    val borderColor = when {
-        isReview -> almanac.terracotta.copy(alpha = 0.55f)
-        isInProgress -> almanac.indigo.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.outlineVariant
+    val rimAccent = when {
+        isReview -> almanac.coral
+        isInProgress -> almanac.sapphire
+        else -> null
     }
-    Card(
+    LiquidGlassCard(
         onClick = { onOpen(session.uuid) },
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(1.dp, borderColor)
+        shape = RoundedCornerShape(22.dp),
+        tint = cardTint,
+        rimAccent = rimAccent
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -210,17 +223,12 @@ private fun SessionCard(card: SessionCardState, dateFormatter: DateTimeFormatter
 @Composable
 internal fun SessionStatusBadge(label: String, highlight: Boolean) {
     val almanac = almanacColors()
-    val colors = when {
-        highlight -> almanac.terracotta to androidx.compose.ui.graphics.Color.White
-        label == "In progress" -> almanac.indigo to androidx.compose.ui.graphics.Color.White
-        label == "Completed" -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = when {
+        highlight -> almanac.coral
+        label == "In progress" -> almanac.sapphire
+        label == "Completed" -> almanac.emerald
+        label == "Partial" || label == "Partially completed" -> almanac.gold
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Text(
-        label,
-        style = MaterialTheme.typography.labelSmall,
-        color = colors.second,
-        modifier = Modifier.heightIn(min = 24.dp).background(colors.first, RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp, vertical = 3.dp)
-    )
+    GlassPillBadge(label, accent)
 }

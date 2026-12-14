@@ -21,8 +21,8 @@ import com.lifetrack.app.ui.AlmanacType
  *  adding call sites double-check which component you are feeding. */
 @Composable
 fun AlmanacStat(value: String, label: String, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(Modifier.padding(12.dp)) {
+    LiquidGlassCard(modifier = modifier, shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(14.dp)) {
             Text(value, style = AlmanacType.monoMetric, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(4.dp))
             Text(label, style = AlmanacType.labelCaps, color = MaterialTheme.colorScheme.onSurfaceVariant)
