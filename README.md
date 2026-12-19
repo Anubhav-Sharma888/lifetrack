@@ -1,20 +1,32 @@
-# LifeTrack 1.11.0 Preview 1
+# LifeTrack 3.0.0
 
-A complete native Android habit tracker using Kotlin, Jetpack Compose Material 3, Room, MVVM, a repository and Hilt. All user records and settings are local. There is no account, Internet permission, analytics SDK, advertising SDK, server or automatic app-data cloud backup.
+A 100% offline-first native Android habit, goal roadmap, and study-session tracker built with Kotlin, Jetpack Compose Material 3 (**OLED Liquid Glass & 3D Studio** design system), Room, MVVM + repository, Hilt, WorkManager, and Glance. All user records and settings remain strictly local — there is no account, `INTERNET` permission, analytics SDK, advertising SDK, server, or automatic app-data cloud backup.
 
-Open this directory directly in Android Studio. The supplied screenshots were visual references; no third-party branding or app code was copied. The native Android app is canonical. The accompanying localhost browser preview is a separate implementation with separate browser storage; it neither runs the APK nor shares the Android database.
+Open this directory directly in Android Studio. The native Android app is canonical. The accompanying localhost browser preview (`Preview/`) is a separate implementation with separate browser storage; it neither runs the APK nor shares the Android database.
+
+## Highlights in LifeTrack 3.0
+
+- **OLED Liquid Glass & 3D Studio UI:** Tactile frosted translucent surfaces (`ui/components/LiquidGlass.kt`), radial atmospheric nebula lighting, top-lit specular glass rims, studio-lit 3D vector orbs, glowing progress telemetry rings, floating 5-tab Liquid Glass dock (`Today`, `Activities`, `Goals`, `Analytics`, `Settings`), and selectable **Porcelain Light Glass** mode.
+- **Habits, Flexible Scheduling & Smart Streaks:** Weekday schedules, Every-N-Days cadence grids, Weekly Quotas (`X times/week`), Smart Streak protection decisions, monthly streak freezes, daily mood & reflection journaling, CSV export, and sustained foreground **Habit Ringing Alarms** (`alarm/AlarmRingService.kt`).
+- **Goal Roadmaps & AI Goal Plan Import:** Structured multi-level roadmaps (`Goals → Phases → Milestones → Tasks` with prerequisite dependency gates and cycle detection), non-destructive rescheduling with revision history, read-only `Goal ↔ Habit` activity links, and transactional **Goal Plan JSON (`lifetrack.goal-plan` v1)** preview & conflict-resolved partial import (`Keep existing` / `Use imported` / `Copy as new` / `Skip`).
+- **Study Sessions & Planned-vs-Actual Analytics:** Timezone-safe planned wall-clock scheduling paired with UTC actual execution timestamps, WorkManager start/end reminders, missed/partial session recovery & snooze flows, and goal session delay/variance analytics.
+- **Directional Activities, 3D Achievements & Biometric Vault:** Daily log, rising position, falling measure, and personal-best activity tracking; 3D milestone trophies with persisted acknowledgments; and an opt-in local-only **Biometric / Device-Credential App Lock** (never serialized into backups).
+- **Persistent Signed In-Place Updates:** Canonical package ID `com.lifetrack.app`, signed across releases with a persistent 4096-bit release keystore via GitHub Actions (`.github/workflows/lifetrack-release.yml`) so installing newer GitHub Release APKs updates existing data seamlessly in place.
 
 ## Build, install and upgrade
 
-1. Install Android Studio, JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Select JDK 17 as the Gradle JDK. The project pins Android Gradle Plugin 8.10.1, Gradle 8.11.1 and Kotlin 2.1.21.
+1. Install Android Studio, JDK 17+ (JDK 17 or 21), Android SDK Platform 36 and Build Tools 35.0.0. The project pins Android Gradle Plugin 8.10.1, Gradle 8.11.1 (compatible with 8.14.x) and Kotlin 2.1.21.
 2. Open this directory, sync Gradle and Run `app` on Android 8.0 / API 26 or later.
-3. Run `./gradlew --max-workers=2 --no-parallel --no-daemon assembleDebug testDebugUnitTest lintDebug` (Windows: `gradlew.bat --max-workers=2 --no-parallel --no-daemon assembleDebug testDebugUnitTest lintDebug`). The first build downloads development dependencies; the installed app works offline.
-4. The APK is `app/build/outputs/apk/debug/app-debug.apk`. Install through Android Studio or `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Updating an existing installation requires the same package and signing certificate. Read [UPGRADE.md](UPGRADE.md); do not uninstall or clear storage to work around incompatible signatures.
-5. For publishing, use Android Studio **Build → Generate Signed App Bundle / APK** and your own release signing key. Release builds enable R8 and resource shrinking. Keep signing keys/passwords out of distributed source. Future updates need the same release key. Changing `applicationId` creates a separate app with separate data. Provide store artwork/privacy policy and review current store requirements.
+3. Run `./gradlew --max-workers=2 --no-parallel --no-daemon assembleDebug testDebugUnitTest lintDebug` (Windows: `gradlew.bat --max-workers=2 --no-parallel --no-daemon assembleDebug testDebugUnitTest lintDebug`). The first build downloads development dependencies; the installed app works completely offline.
+4. Release APKs published on [GitHub Releases](https://github.com/Anubhav-Sharma888/lifetrack/releases) use canonical `applicationId = "com.lifetrack.app"`, enable R8 shrinking, and are signed with the persistent LifeTrack release key so installing a new release APK updates your existing `com.lifetrack.app` installation in place without creating duplicate apps. Read [UPGRADE.md](UPGRADE.md); never uninstall or clear storage to work around a signature mismatch with older debug-signed preview forks (`com.lifetrack.app.preview`) — export a JSON backup first and import it into `com.lifetrack.app`.
 
-The current source has versionCode 12, versionName 1.11.0-preview.1, Room schema 10 and supports JSON backup formats v1–v9. Activities has its own ledger with directional tracking modes (below), and Settings links to Schedules & Reminders. The implementation notes below describe the original architecture.
+The current source is **`versionCode = 21`**, **`versionName = "3.0.0"`**, **Room schema 15** (with additive migrations `1 → 15` and exported schemas in `app/schemas/`), and supports **JSON backup formats v1–v14** (plus `lifetrack.goal-plan` schema v1 for partial goal-plan imports).
 
-## Backup restore and testing prerelease\n\nSettings offers plain JSON and password-encrypted JSON exports, plus a single Import action. The Import action inspects the chosen file first. Plain backups restore without any password prompt; an encrypted backup requires its original password. The backup is validated before the database is transactionally replaced. The plain JSON file contains sensitive notes and journal text unencrypted. Keep it private.\n\nGitHub v1.11.0 Preview 1 uses an isolated debug app ID (`com.lifetrack.app.preview`), signed with an ephemeral CI debug certificate. It will not replace `com.lifetrack.app` or automatically share its local data. It may not be signature-compatible with older previews, and physical-device QA is not complete. Export backups before changing installed versions; never uninstall the original app to work around signing errors.\n\n## Step 1 — Project setup
+## Backup, restore and migration safety
+
+Settings offers plain JSON and password-encrypted JSON (`AES-256-GCM` + `PBKDF2-HMAC-SHA256`) exports, CSV habit/activity exports, and a single unified **Import Backup** action that inspects the chosen file automatically. Plain backups restore without a password prompt; encrypted backups prompt for their original password. Every backup is strictly validated before the database is transactionally replaced, and older backup versions (`v1–v13`) are upgraded in memory automatically. Plain JSON files contain unencrypted notes and reflections — keep them private.
+
+## Architecture overview (foundational notes & source map)
 
 `settings.gradle.kts`, root `build.gradle.kts`, `gradle.properties`, `gradle/wrapper/` and `app/build.gradle.kts` contain the full configuration. Both wrapper scripts and the official wrapper binary are included. Dependencies are pinned: Compose BOM, Room/KSP, Hilt, Navigation, Kotlin Serialization, WorkManager, Glance, Vico and Reorderable. DataStore's preference dependency is included as requested; **Room is the canonical preference store** so settings restore atomically with user records.
 
@@ -123,13 +135,13 @@ Kotlin source root: `app/src/main/java/com/lifetrack/app/`.
 | Area | Files |
 | --- | --- |
 | Application/injection | `LifeTrackApplication.kt`, `MainActivity.kt`, `di/AppModule.kt` |
-| Persistence/backup | `data/Models.kt`, `HabitDao.kt`, `AppDatabase.kt`, `DatabaseMigrations.kt`, `HabitRepository.kt`, `Backup.kt`, `BackupCrypto.kt` |
-| Rules | `domain/Analytics.kt` |
-| Navigation/screens | `ui/LifeTrackApp.kt`, `HabitViewModel.kt`, `TodayScreen.kt`, `HabitEditorScreen.kt`, `HabitDetailScreen.kt`, `AnalyticsScreen.kt`, `SettingsScreen.kt` |
-| Shared UI | `ui/Theme.kt`, `DateSelection.kt`, `HabitTemplates.kt`, `ui/components/HabitCard.kt`, `HeatmapWidget.kt`, `CompletionTrend.kt`, `UiPreferences.kt` |
-| Widget/reminders | `widget/LifeTrackWidget.kt`, `WidgetRefreshWorker.kt`; `reminder/HabitReminderWorker.kt`, `ReminderPolicy.kt`, `BackupReminderWorker.kt` |
-| Android/resources | `app/src/main/AndroidManifest.xml`, `app/src/main/res/` including themes/icons, widget metadata and backup rules |
-| Schemas/tests | `app/schemas/`, `app/src/test/java/com/lifetrack/app/` |
+| Persistence/backup | `data/Models.kt`, `HabitDao.kt`, `GoalModels.kt`, `GoalDao.kt`, `SessionModels.kt`, `SessionDao.kt`, `HabitAlarmModels.kt`, `HabitAlarmDao.kt`, `AppDatabase.kt`, `DatabaseMigrations.kt`, `HabitRepository.kt`, `GoalRepository.kt`, `SessionRepository.kt`, `SessionRecoveryRepository.kt`, `HabitAlarmRepository.kt`, `Backup.kt`, `BackupCrypto.kt`, `CsvExport.kt`, `GoalPlanDocument.kt`, `GoalPlanImport.kt` |
+| Domain rules | `domain/Analytics.kt`, `Scheduling.kt`, `ProgressTracking.kt`, `Achievements.kt`, `GoalTimeline.kt`, `GoalProgress.kt`, `GoalValidator.kt`, `GoalTransitions.kt`, `SessionTimePolicy.kt`, `GoalSessionAnalytics.kt`, `HabitAlarmRecurrence.kt` |
+| Navigation/screens | `ui/LifeTrackApp.kt`, `HabitViewModel.kt`, `GoalViewModel.kt`, `SessionViewModel.kt`, `HabitAlarmViewModel.kt`, `GoalPlanImportViewModel.kt`, `TodayScreen.kt`, `GoalsScreen.kt`, `GoalDetailScreen.kt`, `GoalEditorScreen.kt`, `GoalPlanImportScreen.kt`, `SessionsScreen.kt`, `SessionDetailScreen.kt`, `SessionEditorScreen.kt`, `HabitEditorScreen.kt`, `HabitDetailScreen.kt`, `AnalyticsScreen.kt`, `AchievementsScreen.kt`, `SchedulesScreen.kt`, `SettingsScreen.kt`, `AppLock.kt` |
+| Shared UI & Liquid Glass | `ui/Theme.kt`, `ui/components/LiquidGlass.kt`, `HabitCard.kt`, `AlmanacStat.kt`, `ReflectionWidgets.kt`, `HeatmapWidget.kt`, `CompletionTrend.kt`, `ActivityTracking.kt`, `UiPreferences.kt` |
+| Widget, alarms & reminders | `widget/LifeTrackWidget.kt`, `WidgetRefreshWorker.kt`; `alarm/AlarmRingService.kt`, `HabitAlarmScheduler.kt`, `AlarmBootReceiver.kt`; `reminder/HabitReminderWorker.kt`, `SessionReminderWorker.kt`, `ReminderPolicy.kt`, `BackupReminderWorker.kt` |
+| Android/resources | `app/src/main/AndroidManifest.xml`, `app/src/main/res/` including themes/fonts/icons, widget metadata and backup rules |
+| Schemas/docs/tests | `app/schemas/` (`1.json`–`15.json`), `docs/`, `app/src/test/java/com/lifetrack/app/` |
 
 ## Validation and release review
 

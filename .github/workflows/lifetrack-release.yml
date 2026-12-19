@@ -112,7 +112,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
             TAG="${{ inputs.release_tag }}"
           fi
-          FLAGS=""
+          FLAGS="--latest"
           if [[ "$TAG" == *preview* || "$TAG" == *alpha* || "$TAG" == *beta* || "${{ inputs.prerelease }}" == "true" ]]; then
             FLAGS="--prerelease"
           fi
