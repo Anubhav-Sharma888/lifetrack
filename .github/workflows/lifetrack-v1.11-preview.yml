@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - fix/backup-import-v1.11-preview
-      - main
     paths:
       - .github/workflows/lifetrack-v1.11-preview.yml
       - app/**
