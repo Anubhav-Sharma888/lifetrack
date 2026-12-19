@@ -14,8 +14,8 @@ android {
         applicationId = "com.lifetrack.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "3.0.0"
+        versionCode = 22
+        versionName = "3.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -73,6 +73,8 @@ dependencies {
     implementation("androidx.room:room-runtime:2.7.1")
     implementation("androidx.room:room-ktx:2.7.1")
     ksp("androidx.room:room-compiler:2.7.1")
+    implementation("net.zetetic:sqlcipher-android:4.6.1")
+    implementation("androidx.sqlite:sqlite-ktx:2.5.1")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
@@ -80,6 +82,7 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.patrykandpatrick.vico:compose-m3:2.1.2")
     implementation("sh.calvin.reorderable:reorderable:2.4.3")
     testImplementation("junit:junit:4.13.2")

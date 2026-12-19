@@ -96,6 +96,7 @@ interface HabitDao {
     @Query("DELETE FROM activity_entries WHERE activityId = :id") suspend fun deleteActivityEntriesByActivity(id: Long)
     @Query("DELETE FROM activity_entries") suspend fun deleteAllActivityEntries()
     @Query("DELETE FROM activities") suspend fun deleteAllActivities()
+    @Insert suspend fun insertActivity(activity: WorkoutActivity): Long
     @Insert suspend fun insertActivities(activities: List<WorkoutActivity>)
     @Insert suspend fun insertActivityEntries(entries: List<ActivityEntry>)
 }

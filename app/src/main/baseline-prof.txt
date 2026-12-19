@@ -1,0 +1,20 @@
+# Baseline Profile for LifeTrack startup and primary OLED Liquid Glass UI hot paths.
+# Installed automatically at app install/update time via androidx.profileinstaller.
+HSPLcom/lifetrack/app/LifeTrackApplication;->onCreate()V
+HSPLcom/lifetrack/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/lifetrack/app/MainActivity;->handleIntent(Landroid/content/Intent;)V
+HSPLcom/lifetrack/app/di/AppModule;->database(Landroid/content/Context;)Lcom/lifetrack/app/data/AppDatabase;
+HSPLcom/lifetrack/app/data/DatabaseVault;->openHelperFactoryOrNull(Landroid/content/Context;)Landroidx/sqlite/db/SupportSQLiteOpenHelper$Factory;
+HSPLcom/lifetrack/app/data/HabitRepository;-><init>(Lcom/lifetrack/app/data/AppDatabase;Landroid/content/Context;)V
+HSPLcom/lifetrack/app/domain/Analytics;->rate(Ljava/util/List;Ljava/util/List;Ljava/time/LocalDate;Ljava/time/LocalDate;Ljava/util/List;)Lcom/lifetrack/app/domain/CompletionRate;
+HSPLcom/lifetrack/app/domain/Analytics;->dueOn(Lcom/lifetrack/app/data/Habit;Ljava/time/LocalDate;Ljava/util/List;)Z
+HSPLcom/lifetrack/app/domain/Scheduling;->mode(Lcom/lifetrack/app/data/Habit;Ljava/time/LocalDate;)Lcom/lifetrack/app/data/ScheduleMode;
+HSPLcom/lifetrack/app/ui/LifeTrackAppKt;->LifeTrackApp(**)V
+HSPLcom/lifetrack/app/ui/ThemeKt;->LifeTrackTheme(**)V
+HSPLcom/lifetrack/app/ui/TodayScreenKt;->TodayScreen(**)V
+HSPLcom/lifetrack/app/ui/components/LiquidGlassKt;->LiquidGlassCanvas(**)V
+HSPLcom/lifetrack/app/ui/components/LiquidGlassKt;->LiquidGlassCard(**)V
+HSPLcom/lifetrack/app/ui/components/LiquidGlassKt;->StudioOrb3D(**)V
+HSPLcom/lifetrack/app/ui/components/LiquidGlassKt;->GlowingProgressRing(**)V
+HSPLcom/lifetrack/app/ui/components/LiquidGlassKt;->FloatingLiquidGlassDock(**)V
+HSPLcom/lifetrack/app/ui/components/HabitCardKt;->HabitCard(**)V

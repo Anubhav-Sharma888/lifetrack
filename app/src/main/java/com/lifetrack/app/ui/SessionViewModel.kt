@@ -9,8 +9,14 @@ import com.lifetrack.app.data.GoalRepository
 import com.lifetrack.app.data.GoalSession
 import com.lifetrack.app.data.GoalSessionStatus
 import com.lifetrack.app.data.GoalTask
+import com.lifetrack.app.data.HabitRepository
 import com.lifetrack.app.data.SessionRepository
 import com.lifetrack.app.data.SessionRecoveryRepository
+import com.lifetrack.app.domain.BurnoutDetector
+import com.lifetrack.app.domain.BurnoutReport
+import com.lifetrack.app.domain.GoalSessionAnalytics
+import com.lifetrack.app.domain.HabitCreditPlan
+import com.lifetrack.app.domain.SessionHabitCredit
 import com.lifetrack.app.reminder.SessionReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -26,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
@@ -58,8 +65,17 @@ class SessionViewModel @Inject constructor(
     private val repository: SessionRepository,
     private val recovery: SessionRecoveryRepository,
     private val goalRepository: GoalRepository,
+    private val habitRepository: HabitRepository?,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    /** Backward-compatible 4-arg constructor kept for existing unit/UI tests. */
+    constructor(
+        repository: SessionRepository,
+        recovery: SessionRecoveryRepository,
+        goalRepository: GoalRepository,
+        context: Context
+    ) : this(repository, recovery, goalRepository, null, context)
 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 16)
     val events = _events.asSharedFlow()
@@ -99,7 +115,8 @@ class SessionViewModel @Inject constructor(
         val all = runCatching { repository.overviewSnapshot() }.getOrDefault(emptyList())
         val now = System.currentTimeMillis()
         val goalTitles = runCatching { goalRepository.goalsSnapshot().associate { it.id to it.title } }.getOrDefault(emptyMap())
-        val taskTitles = runCatching { goalRepository.tasksSnapshot().associate { it.id to it.title } }.getOrDefault(emptyMap())
+        val allTasks = runCatching { goalRepository.tasksSnapshot() }.getOrDefault(emptyList())
+        val taskTitles = allTasks.associate { it.id to it.title }
         val card = { session: GoalSession ->
             val state = GoalSessionStatus.fromStored(session.status)
             val bucket = when {
@@ -118,7 +135,17 @@ class SessionViewModel @Inject constructor(
         // four honest buckets above and leaves canceled rows to their detail screen.
         val cards = all.filter { GoalSessionStatus.fromStored(it.status) != GoalSessionStatus.CANCELED }.map(card)
         recoveryCandidates.value = runCatching { recovery.recoveryCandidates(today) }.getOrDefault(emptyList())
-        val history = repository.recentHistory(HISTORY_WINDOW).map(card)
+        val allMilestones = runCatching { goalRepository.milestonesSnapshot() }.getOrDefault(emptyList())
+        _burnoutReport.value = runCatching {
+            BurnoutDetector.assessWeek(all, allTasks, allMilestones, today)
+        }.getOrNull()
+        val history = try {
+            repository.recentHistory(HISTORY_WINDOW)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            emptyList()
+        }.map(card)
         _overview.value = SessionsOverviewState(
             loaded = true, today = today,
             upcoming = cards.filter { it.bucket == SessionBucket.UPCOMING },
@@ -130,6 +157,13 @@ class SessionViewModel @Inject constructor(
 
     /** Recovery suggestions: bounded unreviewed/partial list, refreshed with the overview. */
     val recoveryCandidates = MutableStateFlow<List<GoalSession>>(emptyList())
+
+    /** Weekly overcommitment / burnout signal derived from the prior 4 weeks of actual execution. */
+    private val _burnoutReport = MutableStateFlow<BurnoutReport?>(null)
+    val burnoutReport: StateFlow<BurnoutReport?> = _burnoutReport.asStateFlow()
+
+    /** Full session list snapshot exposed as a Flow for on-device analytics correlations. */
+    val allSessions = repository.sessions
 
     /** Force a refresh (called on ON_RESUME so elapsed sessions move to awaiting review). */
     fun refresh() {
@@ -199,22 +233,93 @@ class SessionViewModel @Inject constructor(
     }
 
     fun startSession(uuid: String) = launchOperation(operation = {
-        repository.start(uuid)
+        val started = repository.start(uuid)
+        runCatching { com.lifetrack.app.reminder.ActiveSessionNotification.showOrUpdate(context, started) }
         "Session started"
     })
 
-    fun confirmCompletion(uuid: String) = launchOperation(operation = {
-        repository.confirmCompletion(uuid)
-        "Session completed"
+    /**
+     * Computes opt-in habit auto-credit previews for habits linked to [session]'s goal.
+     * Never writes anything; the UI presents these checkboxes for explicit user opt-in.
+     */
+    suspend fun linkedHabitCreditPlans(session: GoalSession, sessionMinutes: Int): List<HabitCreditPlan> {
+        val goalId = session.goalId ?: return emptyList()
+        val habitsRepo = habitRepository ?: return emptyList()
+        val today = LocalDate.now()
+        val linkedIds = runCatching { goalRepository.habitLinks(goalId).first().map { it.habitId }.toSet() }
+            .getOrDefault(emptySet())
+        if (linkedIds.isEmpty()) return emptyList()
+        val snapshot = runCatching { habitsRepo.readSnapshot(today) }.getOrNull() ?: return emptyList()
+        val logsByHabit = snapshot.logs.associateBy { it.habitId }
+        return snapshot.habits
+            .filter { it.id in linkedIds }
+            .mapNotNull { habit ->
+                SessionHabitCredit.plan(habit, logsByHabit[habit.id], sessionMinutes, today, snapshot.pauses)
+            }
+    }
+
+    fun confirmCompletion(
+        uuid: String,
+        creditHabitIds: List<Long> = emptyList(),
+        creditedMinutesOverride: Int? = null
+    ) = launchOperation(operation = {
+        val completed = repository.confirmCompletion(uuid)
+        runCatching { com.lifetrack.app.reminder.ActiveSessionNotification.cancel(context, uuid) }
+        val creditedNames = mutableListOf<String>()
+        val habitsRepo = habitRepository
+        if (creditHabitIds.isNotEmpty() && habitsRepo != null) {
+            val today = LocalDate.now()
+            val minutes = (creditedMinutesOverride
+                ?: GoalSessionAnalytics.actualMinutes(completed).takeIf { it > 0 }
+                ?: GoalSessionAnalytics.plannedMinutes(completed)).coerceAtLeast(1)
+            val snapshot = habitsRepo.readSnapshot(today)
+            val logsByHabit = snapshot.logs.associateBy { it.habitId }
+            val byId = snapshot.habits.associateBy { it.id }
+            creditHabitIds.distinct().forEach { habitId ->
+                val habit = byId[habitId] ?: return@forEach
+                val plan = SessionHabitCredit.plan(habit, logsByHabit[habitId], minutes, today, snapshot.pauses)
+                    ?: return@forEach
+                runCatching {
+                    habitsRepo.creditHabitProgress(habitId, today, plan.delta)
+                    creditedNames += "${plan.habitName} (+${plan.delta} ${plan.unit})"
+                }
+            }
+        }
+        if (creditedNames.isEmpty()) {
+            "Session completed"
+        } else {
+            "Session completed · Credited ${creditedNames.joinToString(", ")}"
+        }
+    })
+
+    /** One-tap non-destructive reschedule of burnout overflow sessions by [shiftDays]. */
+    fun rescheduleOverflowSessions(uuids: List<String>, shiftDays: Long = 7L) = launchOperation(operation = {
+        var moved = 0
+        for (uuid in uuids.distinct()) {
+            val session = repository.sessionByUuid(uuid) ?: continue
+            if (GoalSessionStatus.fromStored(session.status) != GoalSessionStatus.PLANNED) continue
+            recovery.reschedule(
+                uuid,
+                session.plannedStartDate.plusDays(shiftDays),
+                session.plannedStartTime,
+                session.plannedEndDate.plusDays(shiftDays),
+                session.plannedEndTime
+            )
+            moved++
+        }
+        if (moved == 0) "No planned sessions needed moving"
+        else "Moved $moved session${if (moved == 1) "" else "s"} forward $shiftDays days"
     })
 
     fun cancelSession(uuid: String) = launchOperation(operation = {
         repository.cancel(uuid)
+        runCatching { com.lifetrack.app.reminder.ActiveSessionNotification.cancel(context, uuid) }
         "Session canceled"
     })
 
     fun deleteSession(uuid: String) = launchOperation(operation = {
         repository.delete(uuid)
+        runCatching { com.lifetrack.app.reminder.ActiveSessionNotification.cancel(context, uuid) }
         "Session deleted"
     })
 
@@ -225,18 +330,21 @@ class SessionViewModel @Inject constructor(
     /** Explicit partial outcome (Prompt 6): minutes actually spent, honestly below the plan. */
     fun recordPartial(uuid: String, reportedMinutes: Int) = launchOperation(operation = {
         recovery.confirmOutcome(uuid, GoalSessionStatus.PARTIAL, reportedMinutes = reportedMinutes)
+        runCatching { com.lifetrack.app.reminder.ActiveSessionNotification.cancel(context, uuid) }
         "Partial session recorded"
     })
 
     /** Deliberate skip: a user decision with no work evidence. */
     fun skipSession(uuid: String) = launchOperation(operation = {
         recovery.confirmOutcome(uuid, GoalSessionStatus.SKIPPED)
+        runCatching { com.lifetrack.app.reminder.ActiveSessionNotification.cancel(context, uuid) }
         "Session skipped"
     })
 
     /** Manual completed check-in: reported minutes without a fabricated start. */
     fun confirmCompletedReported(uuid: String, reportedMinutes: Int) = launchOperation(operation = {
         recovery.confirmOutcome(uuid, GoalSessionStatus.COMPLETED, reportedMinutes = reportedMinutes)
+        runCatching { com.lifetrack.app.reminder.ActiveSessionNotification.cancel(context, uuid) }
         "Session completed"
     })
 

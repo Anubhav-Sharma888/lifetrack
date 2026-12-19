@@ -58,7 +58,15 @@ interface BackgroundRepositoryEntryPoint {
     fun sessionRepository(): com.lifetrack.app.data.SessionRepository
 
     fun alarmRepository(): com.lifetrack.app.data.HabitAlarmRepository
+
+    fun goalRepository(): com.lifetrack.app.data.GoalRepository
 }
+
+fun backgroundGoalRepository(context: Context): com.lifetrack.app.data.GoalRepository =
+    EntryPointAccessors.fromApplication(
+        context.applicationContext,
+        BackgroundRepositoryEntryPoint::class.java,
+    ).goalRepository()
 
 fun backgroundRepository(context: Context): HabitRepository =
     EntryPointAccessors.fromApplication(
@@ -292,5 +300,7 @@ class CompleteHabitAction : ActionCallback {
 }
 
 suspend fun refreshWidgets(context: Context) {
-    LifeTrackWidget().updateAll(context.applicationContext)
+    val app = context.applicationContext
+    LifeTrackWidget().updateAll(app)
+    runCatching { GoalStreakWidget().updateAll(app) }
 }

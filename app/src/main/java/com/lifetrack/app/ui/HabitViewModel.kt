@@ -197,6 +197,20 @@ class HabitViewModel @Inject constructor(
         _events.emit(UiEvent.Undoable(if (completed) "Check-in saved" else "Completion undone; your note is safe", token))
     }
 
+    /** Idempotent trigger-based completion for NFC tags / deep links (never undoes completed work). */
+    fun quickCheckInFromTrigger(habitId: Long) = perform {
+        val today = state.value.today
+        val newlyCompleted = repository.completeHabit(habitId, today)
+        val name = state.value.habits.firstOrNull { it.id == habitId }?.name ?: "Habit"
+        if (newlyCompleted) {
+            val day = state.value.habits.firstOrNull { it.id == habitId }?.let { ChronoUnit.DAYS.between(it.startDate, today) + 1 } ?: 0
+            _events.emit(UiEvent.CheckedIn(habitId, day))
+            _events.emit(UiEvent.Message("Checked in: $name"))
+        } else {
+            _events.emit(UiEvent.Message("$name is already completed today"))
+        }
+    }
+
     fun undoCheckIn(token: Long) = perform {
         val receipt = undoHistory[token] ?: throw IllegalArgumentException("This undo is no longer available.")
         repository.undoCheckIn(receipt)
@@ -358,6 +372,29 @@ class HabitViewModel @Inject constructor(
     fun clearImportInspection() {
         _importKind.value = null
         _operationError.value = null
+    }
+
+    fun mergeImport(uri: Uri, password: CharArray? = null, onSaved: () -> Unit = {}) = perform {
+        achievementsSeeded = false
+        celebratedThisSession.clear()
+        try {
+            val summary = repository.mergeFrom(uri, password)
+            undoHistory.clear()
+            _wasReset.value = false
+            _events.emit(UiEvent.Message(summary.toUserMessage()))
+            onSaved()
+        } finally { password?.fill('\u0000') }
+    }
+
+    fun isDatabaseVaultEnabled(): Boolean = repository.isDatabaseVaultEnabled()
+
+    fun toggleDatabaseVault(enable: Boolean, onResult: (com.lifetrack.app.data.VaultResult) -> Unit) = perform {
+        val result = repository.toggleDatabaseVault(enable)
+        when (result) {
+            is com.lifetrack.app.data.VaultResult.Success -> _events.emit(UiEvent.Message(result.message))
+            is com.lifetrack.app.data.VaultResult.Failure -> _operationError.value = result.reason
+        }
+        onResult(result)
     }
 
     fun import(uri: Uri, password: CharArray? = null, onSaved: () -> Unit = {}) = perform {

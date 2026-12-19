@@ -9,8 +9,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,13 +32,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lifetrack.app.data.ActivityMode
+import com.lifetrack.app.data.GoalSession
 import com.lifetrack.app.data.Habit
 import com.lifetrack.app.data.HabitLog
 import com.lifetrack.app.data.HabitPause
 import com.lifetrack.app.data.LogStatus
 import com.lifetrack.app.domain.Achievements
 import com.lifetrack.app.domain.Analytics
+import com.lifetrack.app.domain.CorrelationAnalytics
+import com.lifetrack.app.domain.GoalSessionAnalytics
 import com.lifetrack.app.domain.ProgressTracking
+import com.lifetrack.app.ui.components.GlassPillBadge
 import com.lifetrack.app.ui.components.GlowingProgressRing
 import com.lifetrack.app.ui.components.HeatmapWidget
 import com.lifetrack.app.ui.components.LiquidGlassCanvas
@@ -57,27 +64,74 @@ fun AnalyticsScreen(habits: List<Habit>, logs: List<HabitLog>, today: LocalDate,
                     streakProtections: List<com.lifetrack.app.data.StreakProtection> = emptyList(),
                     reflections: List<com.lifetrack.app.data.DailyReflection> = emptyList(),
                     achievements: List<com.lifetrack.app.domain.Achievements.Progress> = emptyList(),
-                    onAchievements: () -> Unit = {}) {
+                    onAchievements: () -> Unit = {},
+                    sessions: List<GoalSession> = emptyList(),
+                    onTogglePrivacyMask: (() -> Unit)? = null) {
+    val context = LocalContext.current
     val active = habits.filterNot { it.isArchived }
     val first = habits.minOfOrNull { it.startDate } ?: today
     val allTime = remember(habits, logs, today, pauses) { Analytics.rate(habits, logs, first, today, pauses) }
     val leaderboard = remember(habits, logs, today, pauses, streakProtections) {
         active.map { it to Analytics.currentStreak(it, logs, today, pauses, streakProtections) }.filter { it.second > 0 }.sortedByDescending { it.second }
     }
+    val correlations = remember(habits, logs, pauses, reflections, activities, activityEntries, sessions, today) {
+        CorrelationAnalytics.computeInsights(habits, logs, pauses, reflections, activities, activityEntries, sessions, today)
+    }
+    val earned = achievements.count { it.achieved }
+    val total = if (achievements.isEmpty()) Achievements.catalogue.size else achievements.size
     val almanac = almanacColors()
     LiquidGlassCanvas(orbs = analyticsAmbientOrbs()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("YOU VS. YOU · TELEMETRY", style = AlmanacType.labelCaps, color = almanac.amethyst)
-            Text("Analytics", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
-            Text("You are your only competition.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("YOU VS. YOU · TELEMETRY", style = AlmanacType.labelCaps, color = almanac.amethyst)
+                Text("Analytics", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                Text("You are your only competition.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (onTogglePrivacyMask != null) {
+                PrivacyMaskToggleButton(masked = LocalPrivacyMaskEnabled.current, onToggle = onTogglePrivacyMask)
+            }
+            IconButton(
+                onClick = {
+                    val last28 = today.minusDays(27)
+                    val heat = (27 downTo 0).map { offset ->
+                        val day = today.minusDays(offset.toLong())
+                        val due = active.filter { Analytics.dueOn(it, day, pauses) }
+                        if (due.isEmpty()) 0 else {
+                            val dayLogs = logs.filter { it.date == day }.associateBy { it.habitId }
+                            val done = due.count { dayLogs[it.id]?.status == LogStatus.COMPLETED }
+                            val ratio = done.toDouble() / due.size.toDouble()
+                            when {
+                                ratio <= 0.0 -> 0
+                                ratio < 0.34 -> 1
+                                ratio < 0.67 -> 2
+                                ratio < 1.0 -> 3
+                                else -> 4
+                            }
+                        }
+                    }
+                    val studyMins = sessions.filter { it.plannedStartDate in last28..today }
+                        .sumOf { GoalSessionAnalytics.actualMinutes(it) }
+                    val studyLabel = if (studyMins >= 60) "${studyMins / 60}h ${studyMins % 60}m" else "${studyMins}m"
+                    val bitmap = ShareCardExporter.renderWrappedCard(
+                        title = "Personal Progress",
+                        periodLabel = "Trailing 28 days · through $today",
+                        completionPercent = if (allTime.opportunities == 0L) null else allTime.percent,
+                        bestStreakDays = leaderboard.firstOrNull()?.second ?: 0,
+                        studyHoursLabel = studyLabel,
+                        milestonesEarnedLabel = "$earned / $total",
+                        heatmapLevels28d = heat
+                    )
+                    ShareCardExporter.shareBitmap(context, bitmap, "lifetrack_wrapped_$today", "Share LifeTrack Wrapped")
+                }
+            ) {
+                Icon(Icons.Outlined.Share, contentDescription = "Share progress card", tint = almanac.emerald)
+            }
         }
         // The achievements flow emits after first collection; falling back to the static
         // catalogue size keeps the summary truthful ("0 / 13") during that first frame
         // instead of flashing "of 0" — same pattern as AchievementsScreen. Rendered
         // unconditionally so the row never appears and disappears.
-        val earned = achievements.count { it.achieved }
-        val total = if (achievements.isEmpty()) Achievements.catalogue.size else achievements.size
         val percent = if (total == 0) "—" else "${(earned * 100.0 / total).roundToInt()}%"
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             MetricCard("Milestones", "$earned / $total", Modifier.weight(1f))
@@ -115,6 +169,49 @@ fun AnalyticsScreen(habits: List<Habit>, logs: List<HabitLog>, today: LocalDate,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ComparisonCard(habits, logs, today, pauses)
+        if (correlations.isNotEmpty()) AnalyticsPanel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.AutoGraph, contentDescription = null, tint = almanac.amethyst)
+                Text("On-device correlations", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Computed locally with Pearson r & Spearman ρ over the last 90 days. Observational only — correlation does not prove causation.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                correlations.forEach { insight ->
+                    LiquidGlassCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    "${insight.sourceName} → ${insight.targetName}" + if (insight.nextDayLag) " (next day)" else "",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                GlassPillBadge(
+                                    "r=${String.format(Locale.US, "%.2f", insight.pearsonR)}",
+                                    if (insight.pearsonR >= 0) almanac.emerald else almanac.gold
+                                )
+                            }
+                            Text(
+                                insight.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.privacyMaskBlur(LocalPrivacyMaskEnabled.current)
+                            )
+                            Text(
+                                "ρ = ${String.format(Locale.US, "%.2f", insight.spearmanRho)} · n = ${insight.sampleDays} days · ${insight.strength.name.lowercase()}",
+                                style = AlmanacType.monoCaption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
         AnalyticsPanel { HeatmapWidget(habits, logs, today, pauses = pauses) }
         AnalyticsPanel { CategoryDonut(habits, logs, today, pauses) }
         AnalyticsPanel { WeeklyBars(habits, logs, today, pauses) }

@@ -19,6 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,8 +68,11 @@ internal fun rememberTimeFormatter(): DateTimeFormatter =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SessionsScreen(vm: SessionViewModel = hiltViewModel(), onBack: () -> Unit,
-                            onOpenSession: (String) -> Unit, onAdd: () -> Unit) {
+                            onOpenSession: (String) -> Unit, onAdd: () -> Unit,
+                            onOpenFocus: (() -> Unit)? = null) {
     val state by vm.overview.collectAsStateWithLifecycle()
+    val burnout by vm.burnoutReport.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refresh() }
     val dateFormatter = rememberRowDateFormatter()
     val timeFormatter = rememberTimeFormatter()
@@ -83,6 +88,13 @@ internal fun SessionsScreen(vm: SessionViewModel = hiltViewModel(), onBack: () -
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (onOpenFocus != null) {
+                        IconButton(onClick = onOpenFocus) {
+                            Icon(Icons.Outlined.Timer, contentDescription = "Open focus timer", tint = almanac.emerald)
+                        }
                     }
                 }
             )
@@ -124,6 +136,19 @@ internal fun SessionsScreen(vm: SessionViewModel = hiltViewModel(), onBack: () -
                 contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                burnout?.let { report ->
+                    if (report.risk == com.lifetrack.app.domain.WorkloadRisk.STRETCHED ||
+                        report.risk == com.lifetrack.app.domain.WorkloadRisk.OVERCOMMITTED
+                    ) {
+                        item(key = "burnout-banner") {
+                            BurnoutAlertBanner(
+                                report = report,
+                                enabled = !busy,
+                                onRescheduleOverflow = { vm.rescheduleOverflowSessions(report.overflowSessionUuids) }
+                            )
+                        }
+                    }
+                }
                 if (state.inProgress.isNotEmpty()) {
                     item(key = "in-progress-header") { SectionHeader("In progress") }
                     items(state.inProgress, key = { it.session.uuid }) { SessionCard(it, dateFormatter, timeFormatter, onOpenSession) }
@@ -143,6 +168,46 @@ internal fun SessionsScreen(vm: SessionViewModel = hiltViewModel(), onBack: () -
             }
         }
     }
+    }
+}
+
+@Composable
+internal fun BurnoutAlertBanner(
+    report: com.lifetrack.app.domain.BurnoutReport,
+    enabled: Boolean,
+    onRescheduleOverflow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val almanac = almanacColors()
+    val accent = if (report.risk == com.lifetrack.app.domain.WorkloadRisk.OVERCOMMITTED) {
+        MaterialTheme.colorScheme.error
+    } else almanac.gold
+    LiquidGlassCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        rimAccent = accent
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = accent)
+                Text(
+                    if (report.risk == com.lifetrack.app.domain.WorkloadRisk.OVERCOMMITTED) "Overcommitment warning"
+                    else "Heavy week ahead",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = accent
+                )
+            }
+            Text(report.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (report.overflowSessionUuids.isNotEmpty()) {
+                Button(
+                    enabled = enabled,
+                    onClick = onRescheduleOverflow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Reschedule ${report.overflowSessionUuids.size} overflow session${if (report.overflowSessionUuids.size == 1) "" else "s"} +7 days")
+                }
+            }
+        }
     }
 }
 

@@ -45,6 +45,7 @@ import com.lifetrack.app.data.ActivityMode
 import com.lifetrack.app.data.HabitLog
 import com.lifetrack.app.data.LogStatus
 import com.lifetrack.app.data.WorkoutActivity
+import com.lifetrack.app.domain.PaceCalculator
 import com.lifetrack.app.domain.ProgressTracking
 import com.lifetrack.app.ui.components.ActivityTrend
 import com.lifetrack.app.ui.components.AlmanacStat
@@ -293,6 +294,62 @@ fun ActivitiesScreen(state: LifeTrackState, vm: HabitViewModel) {
 
 /** Shared activity actions for Today and the Activities screen. */
 @Composable
+private fun ActivityPaceDialog(
+    activity: WorkoutActivity,
+    entries: List<ActivityEntry>,
+    today: LocalDate,
+    onDismiss: () -> Unit
+) {
+    var horizonDays by rememberSaveable(activity.id) { mutableIntStateOf(30) }
+    var bufferDays by rememberSaveable(activity.id) { mutableIntStateOf(3) }
+    val targetDate = today.plusDays(horizonDays.toLong())
+    val report = remember(activity, entries, targetDate, today, bufferDays) {
+        PaceCalculator.forDirectionalActivity(activity, entries, targetDate, today, bufferDays)
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = almanacColors().glassSurface
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${activity.icon} ${activity.name} · Velocity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(report.headline, style = MaterialTheme.typography.bodyLarge, color = almanacColors().emerald)
+                report.recentDailyVelocity?.let {
+                    Text(
+                        "Recent pace: ${formatQuantityLabel(it)} ${activity.unit}/day" +
+                            (report.projectedFinishDate?.let { d -> " · Projected finish $d" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text("Target horizon", style = AlmanacType.labelCaps, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(14, 30, 60, 90).forEach { days ->
+                        FilterChip(
+                            selected = horizonDays == days,
+                            onClick = { horizonDays = days },
+                            label = { Text("${days}d") }
+                        )
+                    }
+                }
+                Text("Early-finish buffer", style = AlmanacType.labelCaps, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 3, 7).forEach { buf ->
+                        FilterChip(
+                            selected = bufferDays == buf,
+                            onClick = { bufferDays = buf },
+                            label = { Text(if (buf == 0) "None" else "-${buf}d") }
+                        )
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close") }
+            }
+        }
+    }
+}
+
+@Composable
 fun ActivitySection(state: LifeTrackState, vm: HabitViewModel, date: LocalDate, modifier: Modifier = Modifier) {
     val busy by vm.busy.collectAsState()
     var editingActivityId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -300,6 +357,7 @@ fun ActivitySection(state: LifeTrackState, vm: HabitViewModel, date: LocalDate, 
     var loggingDate by rememberSaveable { mutableStateOf<String?>(null) }
     var historyActivityId by rememberSaveable { mutableStateOf<Long?>(null) }
     var deletingActivityId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var paceActivityId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -370,6 +428,11 @@ fun ActivitySection(state: LifeTrackState, vm: HabitViewModel, date: LocalDate, 
                                 IconButton(enabled = !busy, onClick = { historyActivityId = activity.id }) {
                                     Icon(Icons.Outlined.History, "History for ${activity.name}")
                                 }
+                                if (directional && activity.target != null) {
+                                    TextButton(enabled = !busy, onClick = { paceActivityId = activity.id }) {
+                                        Text("Pace")
+                                    }
+                                }
                                 Button(enabled = !busy, onClick = { loggingActivityId = activity.id; loggingDate = date.toString() },
                                     modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(999.dp),
                                     contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -382,6 +445,17 @@ fun ActivitySection(state: LifeTrackState, vm: HabitViewModel, date: LocalDate, 
                     }
                 }
             }
+        }
+    }
+    paceActivityId?.let { id ->
+        val activity = state.activities.firstOrNull { it.id == id }
+        if (activity != null) {
+            ActivityPaceDialog(
+                activity = activity,
+                entries = state.activityEntries.filter { it.activityId == id },
+                today = date,
+                onDismiss = { paceActivityId = null }
+            )
         }
     }
     editingActivityId?.let { id -> ActivityEditorDialog(id, state, vm, onDismiss = { editingActivityId = null }) }

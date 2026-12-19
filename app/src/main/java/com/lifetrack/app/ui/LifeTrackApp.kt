@@ -37,6 +37,7 @@ import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import com.lifetrack.app.data.BackupFileKind
+import com.lifetrack.app.domain.LifeTrackDeepLink
 import com.lifetrack.app.ui.components.FloatingLiquidGlassDock
 import com.lifetrack.app.ui.components.GlassNavDestination
 import kotlinx.coroutines.launch
@@ -44,10 +45,15 @@ import kotlin.math.sin
 
 @Composable
 fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionRequest: String? = null,
+                 deepLinkRequest: Pair<Int, LifeTrackDeepLink>? = null,
                  vm: HabitViewModel = hiltViewModel(),
                  goalsVm: GoalViewModel = hiltViewModel(),
-                 alarmVm: HabitAlarmViewModel = hiltViewModel()) {
+                 alarmVm: HabitAlarmViewModel = hiltViewModel(),
+                 sessionVm: SessionViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val allSessions by sessionVm.allSessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val burnoutReport by sessionVm.burnoutReport.collectAsStateWithLifecycle()
+    var privacyMaskEnabled by rememberSaveable { mutableStateOf(false) }
     val nav = rememberNavController()
     // Lives ABOVE the app-lock gate: route saveable state (editor drafts, scroll positions) survives
     // every lock/unmount/remount cycle, exactly as AppLockGateTest pins.
@@ -89,6 +95,28 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
     LaunchedEffect(sessionRequest, state.loaded) {
         if (sessionRequest != null && state.loaded) nav.navigate("session/$sessionRequest") { launchSingleTop = true }
     }
+    LaunchedEffect(deepLinkRequest, state.loaded) {
+        if (deepLinkRequest != null && state.loaded) {
+            when (val link = deepLinkRequest.second) {
+                is LifeTrackDeepLink.OpenSession -> nav.navigate("session/${link.uuid}") { launchSingleTop = true }
+                is LifeTrackDeepLink.OpenFocusTimer -> {
+                    val dest = if (link.sessionUuid.isNullOrBlank()) "focus" else "focus?sessionUuid=${link.sessionUuid}"
+                    nav.navigate(dest) { launchSingleTop = true }
+                }
+                is LifeTrackDeepLink.QuickCheckIn -> {
+                    val id = link.habitId
+                    if (id != null) {
+                        vm.quickCheckInFromTrigger(id)
+                        nav.navigate("habit/$id") { launchSingleTop = true }
+                    } else {
+                        nav.navigate("today") { launchSingleTop = true }
+                    }
+                }
+                LifeTrackDeepLink.LogMood -> nav.navigate("today") { launchSingleTop = true }
+                LifeTrackDeepLink.OpenSettings -> nav.navigate("settings") { launchSingleTop = true }
+            }
+        }
+    }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
@@ -121,8 +149,15 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
             scope.launch { snackbar.showSnackbar("🏆 Milestone earned — ${progress.definition.title}") }
         }
     }
+    // Sessions share the app-level snackbar for completion / auto-credit / reschedule messages.
+    LaunchedEffect(sessionVm) {
+        sessionVm.events.collect { event ->
+            if (event is UiEvent.Message) scope.launch { snackbar.showSnackbar(event.text) }
+        }
+    }
     LifeTrackTheme(state.settings) {
         AppLockGate(enabled = state.settings.appLockEnabled) {
+        CompositionLocalProvider(LocalPrivacyMaskEnabled provides privacyMaskEnabled) {
         routeState.SaveableStateProvider("app-content") {
         Box(Modifier.fillMaxSize()) {
             val almanac = almanacColors()
@@ -163,27 +198,37 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
                     }
                 } else NavHost(nav, "today", Modifier.padding(padding).consumeWindowInsets(padding)) {
                     composable("today") { TodayScreen(state, vm, onAdd = { nav.navigate("edit/0") }, onOpen = { nav.navigate("habit/$it") }, onRestoreBackup = launchImport,
-                        onSchedules = { nav.navigate("schedules") }, onAchievements = { nav.navigate("achievements") { launchSingleTop = true } }) }
+                        onSchedules = { nav.navigate("schedules") }, onAchievements = { nav.navigate("achievements") { launchSingleTop = true } },
+                        onTogglePrivacyMask = { privacyMaskEnabled = !privacyMaskEnabled },
+                        sessions = allSessions,
+                        onOpenSession = { nav.navigate("session/$it") },
+                        onOpenFocus = { nav.navigate("focus?sessionUuid=$it") }) }
                     composable("activities") { ActivitiesScreen(state, vm) }
-                    composable("analytics") { AnalyticsScreen(state.habits, state.logs, state.today, state.pauses, state.activities, state.activityEntries, state.streakProtections, state.reflections, vm.achievements.collectAsStateWithLifecycle().value, onAchievements = { nav.navigate("achievements") { launchSingleTop = true } }) }
+                    composable("analytics") { AnalyticsScreen(state.habits, state.logs, state.today, state.pauses, state.activities, state.activityEntries, state.streakProtections, state.reflections, vm.achievements.collectAsStateWithLifecycle().value, onAchievements = { nav.navigate("achievements") { launchSingleTop = true } }, sessions = allSessions, onTogglePrivacyMask = { privacyMaskEnabled = !privacyMaskEnabled }) }
                     composable("achievements") { AchievementsScreen(state, vm.achievements.collectAsStateWithLifecycle().value, vm.achievementAcknowledgments.collectAsStateWithLifecycle().value, onBack = { nav.popBackStack() }) }
                     composable("settings") { SettingsScreen(state, vm, onOpen = { nav.navigate("habit/$it") }, onImport = launchImport,
                         onSchedules = { nav.navigate("schedules") }) }
                     composable("schedules") { SchedulesScreen(state, vm, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("edit/$it") }) }
                     composable("habit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                         val id = it.arguments!!.getLong("id")
-                        HabitDetailScreen(id, state, vm, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("edit/$id") })
+                        HabitDetailScreen(id, state, vm, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("edit/$id") }, onTogglePrivacyMask = { privacyMaskEnabled = !privacyMaskEnabled })
                     }
                     composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                         HabitEditorScreen(it.arguments!!.getLong("id"), state, vm, alarmVm = alarmVm, onBack = { nav.popBackStack() })
                     }
                     // ---- Goal Roadmaps (Version 2) ----
                     composable("goals") { GoalsScreen(goalsVm, onAdd = { nav.navigate("goalEdit/0") }, onOpen = { nav.navigate("goal/$it") }, onImport = { nav.navigate("goalImport") },
-                        onSessions = { nav.navigate("sessions") }) }
-                    composable("sessions") { SessionsScreen(onBack = { nav.popBackStack() }, onOpenSession = { nav.navigate("session/$it") }, onAdd = { nav.navigate("sessionEdit") }) }
+                        onSessions = { nav.navigate("sessions") }, burnoutReport = burnoutReport, onRescheduleOverflow = { uuids -> sessionVm.rescheduleOverflowSessions(uuids) }) }
+                    composable("sessions") { SessionsScreen(onBack = { nav.popBackStack() }, onOpenSession = { nav.navigate("session/$it") }, onAdd = { nav.navigate("sessionEdit") }, onOpenFocus = { nav.navigate("focus") }) }
+                    composable(
+                        "focus?sessionUuid={sessionUuid}",
+                        arguments = listOf(navArgument("sessionUuid") { type = NavType.StringType; nullable = true; defaultValue = null })
+                    ) {
+                        FocusTimerScreen(sessionUuid = it.arguments?.getString("sessionUuid"), vm = sessionVm, onBack = { nav.popBackStack() })
+                    }
                     composable("session/{uuid}") {
                         val uuid = it.arguments!!.getString("uuid") ?: ""
-                        SessionDetailScreen(uuid, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("sessionEdit?uuid=$it") })
+                        SessionDetailScreen(uuid, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("sessionEdit?uuid=$it") }, onOpenFocus = { nav.navigate("focus?sessionUuid=$it") })
                     }
                     composable(
                         "sessionEdit?uuid={uuid}&goalId={goalId}&taskId={taskId}",
@@ -216,16 +261,30 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
                 }
             }
             pendingImport?.let { path ->
+                var importMode by rememberSaveable(path) { mutableStateOf(com.lifetrack.app.data.BackupImportMode.REPLACE_ALL) }
+                val isMerge = importMode == com.lifetrack.app.data.BackupImportMode.MERGE_KEEP_EXISTING
                 AlertDialog(
                     onDismissRequest = {
                         if (!busy) { pendingImport = null; backupPassword = ""; vm.clearImportInspection() }
                     },
-                    title = { Text("Replace all LifeTrack data?") },
+                    title = { Text(if (isMerge) "Merge LifeTrack backup?" else "Replace all LifeTrack data?") },
                     text = {
                         Column(
                             Modifier.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !isMerge,
+                                    onClick = { importMode = com.lifetrack.app.data.BackupImportMode.REPLACE_ALL },
+                                    label = { Text("Replace all") }
+                                )
+                                FilterChip(
+                                    selected = isMerge,
+                                    onClick = { importMode = com.lifetrack.app.data.BackupImportMode.MERGE_KEEP_EXISTING },
+                                    label = { Text("Merge (keep existing)") }
+                                )
+                            }
                             when (importKind) {
                                 BackupFileKind.PLAIN -> Text("Unencrypted LifeTrack backup — no password is required.")
                                 BackupFileKind.ENCRYPTED -> {
@@ -244,7 +303,12 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
                                 null -> if (busy) Text("Checking the selected backup…")
                                     else Text("The selected file could not be verified. Choose a valid LifeTrack backup.")
                             }
-                            Text("Restoring replaces your current data. Export your current data first if you want to keep it. Invalid files and incorrect passwords leave your existing data unchanged.")
+                            Text(
+                                if (isMerge)
+                                    "Merging never deletes existing records or overwrites your settings. Matching habits/activities gain only missing days; goals, sessions, and alarms match by UUID."
+                                else
+                                    "Restoring replaces your current data. Export your current data first if you want to keep it. Invalid files and incorrect passwords leave your existing data unchanged."
+                            )
                             operationError?.let {
                                 Text(it, color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -258,13 +322,24 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
                             onClick = {
                                 val password = if (importKind == BackupFileKind.ENCRYPTED)
                                     backupPassword.toCharArray() else null
-                                vm.import(Uri.parse(path), password) {
+                                val done = {
                                     pendingImport = null
                                     backupPassword = ""
                                     vm.clearImportInspection()
                                 }
+                                if (isMerge) vm.mergeImport(Uri.parse(path), password, onSaved = done)
+                                else vm.import(Uri.parse(path), password, onSaved = done)
                             }
-                        ) { Text(if (busy) "Restoring…" else "Replace and restore") }
+                        ) {
+                            Text(
+                                when {
+                                    busy && isMerge -> "Merging…"
+                                    busy -> "Restoring…"
+                                    isMerge -> "Merge backup"
+                                    else -> "Replace and restore"
+                                }
+                            )
+                        }
                     },
                     dismissButton = {
                         TextButton(enabled = !busy, onClick = {
@@ -276,6 +351,7 @@ fun LifeTrackApp(settingsRequest: Int, habitRequest: Long? = null, sessionReques
                 )
             }
             if (state.settings.animationsEnabled) MilestoneConfetti(celebration)
+        }
         }
         }
         }

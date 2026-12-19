@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -73,28 +74,33 @@ fun LiquidGlassCanvas(
 ) {
     val almanac = almanacColors()
     val bgColor = MaterialTheme.colorScheme.background
+    val isDark = almanac.isDark
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(bgColor)
-            .drawBehind {
-                for (orb in orbs) {
-                    val alpha = if (almanac.isDark) orb.alphaDark else orb.alphaLight
+            .drawWithCache {
+                // Pre-compute radial nebula brushes once per viewport size / theme / orb change
+                // instead of reallocating gradients on every scroll frame.
+                val cachedOrbs = orbs.map { orb ->
+                    val alpha = if (isDark) orb.alphaDark else orb.alphaLight
                     val center = Offset(size.width * orb.xFraction, size.height * orb.yFraction)
                     val radius = (size.minDimension * orb.radiusFraction).coerceAtLeast(1f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                orb.color.copy(alpha = alpha),
-                                orb.color.copy(alpha = alpha * 0.35f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = radius
+                    val brush = Brush.radialGradient(
+                        colors = listOf(
+                            orb.color.copy(alpha = alpha),
+                            orb.color.copy(alpha = alpha * 0.35f),
+                            Color.Transparent
                         ),
-                        radius = radius,
-                        center = center
+                        center = center,
+                        radius = radius
                     )
+                    Triple(brush, center, radius)
+                }
+                onDrawBehind {
+                    for ((brush, center, radius) in cachedOrbs) {
+                        drawCircle(brush = brush, radius = radius, center = center)
+                    }
                 }
             },
         content = content
@@ -210,65 +216,56 @@ fun StudioOrb3D(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            val r = this.size.minDimension / 2f
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            // Soft outer colored aura
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(midColor.copy(alpha = 0.42f), Color.Transparent),
-                    center = Offset(center.x, center.y + r * 0.14f),
-                    radius = r * 1.38f
-                ),
-                radius = r * 1.38f,
-                center = Offset(center.x, center.y + r * 0.14f)
-            )
-            // Primary 3D shaded sphere (off-center studio key light)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.0f to topColor,
-                        0.55f to midColor,
-                        1.0f to deepColor
-                    ),
-                    center = Offset(center.x - r * 0.28f, center.y - r * 0.30f),
-                    radius = r * 1.35f
-                ),
-                radius = r,
-                center = center
-            )
-            // Bottom bounce-light caustic reflection
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(topColor.copy(alpha = 0.45f), Color.Transparent),
-                    center = Offset(center.x + r * 0.12f, center.y + r * 0.62f),
-                    radius = r * 0.72f
-                ),
-                radius = r * 0.94f,
-                center = center
-            )
-            // Upper-left studio softbox gloss crescent
-            val glossW = r * 0.96f
-            val glossH = r * 0.48f
-            drawOval(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.70f), Color.Transparent),
-                    startY = center.y - r * 0.84f,
-                    endY = center.y - r * 0.20f
-                ),
-                topLeft = Offset(center.x - glossW * 0.54f, center.y - r * 0.82f),
-                size = Size(glossW, glossH)
-            )
-            // Specular rim highlight stroke
-            drawCircle(
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.10f))
-                ),
-                radius = r - 1f,
-                center = center,
-                style = Stroke(width = 1.4.dp.toPx())
-            )
-        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clearAndSetSemantics {}
+                .drawWithCache {
+                    val r = this.size.minDimension / 2f
+                    val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                    val auraCenter = Offset(center.x, center.y + r * 0.14f)
+                    val auraRadius = r * 1.38f
+                    val auraBrush = Brush.radialGradient(
+                        colors = listOf(midColor.copy(alpha = 0.42f), Color.Transparent),
+                        center = auraCenter,
+                        radius = auraRadius
+                    )
+                    val sphereBrush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.0f to topColor,
+                            0.55f to midColor,
+                            1.0f to deepColor
+                        ),
+                        center = Offset(center.x - r * 0.28f, center.y - r * 0.30f),
+                        radius = r * 1.35f
+                    )
+                    val bounceBrush = Brush.radialGradient(
+                        colors = listOf(topColor.copy(alpha = 0.45f), Color.Transparent),
+                        center = Offset(center.x + r * 0.12f, center.y + r * 0.62f),
+                        radius = r * 0.72f
+                    )
+                    val glossW = r * 0.96f
+                    val glossH = r * 0.48f
+                    val glossTopLeft = Offset(center.x - glossW * 0.54f, center.y - r * 0.82f)
+                    val glossSize = Size(glossW, glossH)
+                    val glossBrush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.70f), Color.Transparent),
+                        startY = center.y - r * 0.84f,
+                        endY = center.y - r * 0.20f
+                    )
+                    val rimBrush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.10f))
+                    )
+                    val rimStroke = Stroke(width = 1.4.dp.toPx())
+                    onDrawBehind {
+                        drawCircle(brush = auraBrush, radius = auraRadius, center = auraCenter)
+                        drawCircle(brush = sphereBrush, radius = r, center = center)
+                        drawCircle(brush = bounceBrush, radius = r * 0.94f, center = center)
+                        drawOval(brush = glossBrush, topLeft = glossTopLeft, size = glossSize)
+                        drawCircle(brush = rimBrush, radius = (r - 1f).coerceAtLeast(1f), center = center, style = rimStroke)
+                    }
+                }
+        )
         content()
     }
 }
@@ -290,50 +287,60 @@ fun GlowingProgressRing(
 ) {
     val almanac = almanacColors()
     val clamped = progress.coerceIn(0f, 1f)
+    val isDark = almanac.isDark
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            val strokePx = strokeWidth.toPx()
-            val inset = strokePx / 2f + 2.dp.toPx()
-            val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
-            val topLeft = Offset(inset, inset)
-            // Track ring
-            drawArc(
-                color = if (almanac.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-            if (clamped > 0.001f) {
-                val sweep = 360f * clamped
-                // Outer luminous aura pass
-                drawArc(
-                    color = startColor.copy(alpha = if (almanac.isDark) 0.34f else 0.22f),
-                    startAngle = -90f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx * 1.85f, cap = StrokeCap.Round)
-                )
-                // Crisp gradient progress arc
-                drawArc(
-                    brush = Brush.sweepGradient(
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clearAndSetSemantics {}
+                .drawWithCache {
+                    val strokePx = strokeWidth.toPx()
+                    val inset = strokePx / 2f + 2.dp.toPx()
+                    val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+                    val topLeft = Offset(inset, inset)
+                    val trackColor = if (isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f)
+                    val trackStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    val auraColor = startColor.copy(alpha = if (isDark) 0.34f else 0.22f)
+                    val auraStroke = Stroke(width = strokePx * 1.85f, cap = StrokeCap.Round)
+                    val arcBrush = Brush.sweepGradient(
                         0.0f to startColor,
                         0.5f to endColor,
                         1.0f to startColor
-                    ),
-                    startAngle = -90f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-            }
-        }
+                    )
+                    val sweep = 360f * clamped
+                    onDrawBehind {
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = trackStroke
+                        )
+                        if (clamped > 0.001f) {
+                            drawArc(
+                                color = auraColor,
+                                startAngle = -90f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = auraStroke
+                            )
+                            drawArc(
+                                brush = arcBrush,
+                                startAngle = -90f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = trackStroke
+                            )
+                        }
+                    }
+                }
+        )
         Text(
             text = centerText,
             style = AlmanacType.monoData,

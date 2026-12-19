@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="start_focus"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_media_play"
+        android:shortcutShortLabel="@string/shortcut_focus_short"
+        android:shortcutLongLabel="@string/shortcut_focus_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="lifetrack://focus"
+            android:targetPackage="com.lifetrack.app"
+            android:targetClass="com.lifetrack.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="log_mood"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_edit"
+        android:shortcutShortLabel="@string/shortcut_mood_short"
+        android:shortcutLongLabel="@string/shortcut_mood_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="lifetrack://mood"
+            android:targetPackage="com.lifetrack.app"
+            android:targetClass="com.lifetrack.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_checkin"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_agenda"
+        android:shortcutShortLabel="@string/shortcut_checkin_short"
+        android:shortcutLongLabel="@string/shortcut_checkin_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="lifetrack://checkin"
+            android:targetPackage="com.lifetrack.app"
+            android:targetClass="com.lifetrack.app.MainActivity" />
+    </shortcut>
+</shortcuts>

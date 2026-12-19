@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional NFC tag writing/reading for offline desk/gym check-in stickers. -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <application
         android:name=".LifeTrackApplication"
         android:allowBackup="false"
@@ -23,19 +26,57 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- In-app deep links (e.g. lifetrack://session/<uuid>): delivered behind App Lock -->
+            <!-- In-app deep links (e.g. lifetrack://session/<uuid>, lifetrack://checkin/<id>,
+                 lifetrack://focus, lifetrack://mood): always delivered behind App Lock. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="lifetrack" android:host="session" />
+                <data android:scheme="lifetrack" />
+                <data android:host="session" />
+                <data android:host="checkin" />
+                <data android:host="focus" />
+                <data android:host="mood" />
+                <data android:host="settings" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="lifetrack" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
         <receiver android:name=".widget.LifeTrackWidgetReceiver" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/lifetrack_widget_info" />
         </receiver>
+        <receiver android:name=".widget.GoalStreakWidgetReceiver" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/goal_streak_widget_info" />
+        </receiver>
+        <service
+            android:name=".tile.LifeTrackQuickTileService"
+            android:exported="true"
+            android:icon="@android:drawable/ic_media_play"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <receiver android:name=".reminder.CompleteReminderReceiver" android:exported="false" />
+        <receiver android:name=".reminder.ActiveSessionActionReceiver" android:exported="false" />
         <!-- Protected system broadcasts are deliverable to exported=false receivers; the alarm
              fire receiver is not reachable from other apps. -->
         <receiver android:name=".reminder.HabitAlarmReceiver" android:exported="false" />

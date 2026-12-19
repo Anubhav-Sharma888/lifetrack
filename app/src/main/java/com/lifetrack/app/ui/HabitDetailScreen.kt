@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,7 +48,8 @@ private val scheduleDateFormat = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HabitDetailScreen(id: Long, state: LifeTrackState, vm: HabitViewModel, onBack: () -> Unit, onEdit: () -> Unit) {
+fun HabitDetailScreen(id: Long, state: LifeTrackState, vm: HabitViewModel, onBack: () -> Unit, onEdit: () -> Unit,
+                      onTogglePrivacyMask: (() -> Unit)? = null) {
     val habit = state.habits.firstOrNull { it.id == id }
     if (habit == null) {
         Column(Modifier.padding(24.dp)) { Text("This habit no longer exists."); TextButton(onClick = onBack) { Text("Back") } }
@@ -57,6 +59,7 @@ fun HabitDetailScreen(id: Long, state: LifeTrackState, vm: HabitViewModel, onBac
     val date = selected?.let(LocalDate::parse)?.coerceAtMost(state.today) ?: state.today
     var showDate by remember { mutableStateOf(false) }
     var showLog by rememberSaveable { mutableStateOf(false) }
+    var showTrigger by rememberSaveable { mutableStateOf(false) }
     var freezeDialog by rememberSaveable { mutableStateOf(false) }
     var deletionStep by remember { mutableIntStateOf(0) }
     var deleteText by rememberSaveable { mutableStateOf("") }
@@ -87,7 +90,13 @@ fun HabitDetailScreen(id: Long, state: LifeTrackState, vm: HabitViewModel, onBac
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text("Your journey") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
-                actions = { IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, "Edit habit") } }
+                actions = {
+                    if (onTogglePrivacyMask != null) {
+                        PrivacyMaskToggleButton(masked = LocalPrivacyMaskEnabled.current, onToggle = onTogglePrivacyMask)
+                    }
+                    IconButton(onClick = { showTrigger = true }) { Icon(Icons.Outlined.Nfc, "NFC and QR trigger") }
+                    IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, "Edit habit") }
+                }
             )
         }
     ) { padding ->
@@ -181,7 +190,13 @@ fun HabitDetailScreen(id: Long, state: LifeTrackState, vm: HabitViewModel, onBac
                             modifier = Modifier.fillMaxWidth().height(4.dp),
                             color = MaterialTheme.colorScheme.secondary, trackColor = MaterialTheme.colorScheme.outlineVariant)
                     }
-                    log?.note?.let { Text(it) }
+                    val masked = LocalPrivacyMaskEnabled.current
+                    log?.note?.let {
+                        Text(
+                            maskPrivateText(it, masked, "Private note hidden"),
+                            modifier = Modifier.privacyMaskBlur(masked)
+                        )
+                    }
                     Button(enabled = eligible && !busy, onClick = { showLog = true }, modifier = Modifier.fillMaxWidth()) { Text(if (log == null) "Add check-in / note" else "Edit check-in / note") }
                     // Matches the repository's own guard, which checks the mode at the freeze date.
                     if (eligible && Scheduling.mode(habit, date) != ScheduleMode.WEEKLY_QUOTA && date < state.today && (log == null || log.status in setOf(LogStatus.FAILED, LogStatus.IN_PROGRESS))) {
@@ -271,6 +286,13 @@ fun HabitDetailScreen(id: Long, state: LifeTrackState, vm: HabitViewModel, onBac
             }
         }
     }
+    }
+    if (showTrigger) {
+        NfcQrTriggerDialog(
+            title = "Tap or scan to check in \"${habit.name}\" offline",
+            deepLinkUri = com.lifetrack.app.domain.DeepLinkRouter.buildHabitCheckInUri(habit.id),
+            onDismiss = { showTrigger = false }
+        )
     }
     if (showDate) DateSelectionDialog(date, latest = state.today, onDismiss = { showDate = false }, onSelect = { selected = it.toString(); showDate = false })
     if (showLog) LogEditorDialog(habit, date, log, vm, onDismiss = { showLog = false }, initialStatus = log?.status ?: LogStatus.COMPLETED)

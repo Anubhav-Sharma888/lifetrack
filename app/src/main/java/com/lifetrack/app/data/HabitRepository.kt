@@ -317,6 +317,15 @@ class HabitRepository @Inject constructor(
         else setLog(habitId, date, LogStatus.COMPLETED, existing?.note)
     }
 
+    /** Explicitly credits quantitative progress (e.g., from an opted-in linked Study Session). */
+    suspend fun creditHabitProgress(habitId: Long, date: LocalDate, delta: Int): Boolean = db.withTransaction {
+        if (delta <= 0) return@withTransaction false
+        editableHabit(habitId, date)
+        val existing = dao.log(habitId, date)
+        if (existing?.status == LogStatus.COMPLETED) return@withTransaction false
+        setProgress(habitId, date, (existing?.progress ?: 0) + delta, existing?.note)
+    }
+
     suspend fun clearLog(habitId: Long, date: LocalDate) = db.withTransaction {
         editableHabit(habitId, date)
         dao.deleteLog(habitId, date)
@@ -537,7 +546,7 @@ class HabitRepository @Inject constructor(
         }
     }
 
-    suspend fun importFrom(uri: Uri, password: CharArray? = null) = backupMutex.withLock { withContext(Dispatchers.IO) {
+    private suspend fun decodeAndValidateBackup(uri: Uri, password: CharArray?): Pair<LifeTrackBackup, LifeTrackBackup> {
         val bytes = readBackupBytes(uri)
         val plain = if (BackupInspector.inspect(bytes) == BackupFileKind.ENCRYPTED) {
             require(password != null && password.isNotEmpty()) { "This backup is encrypted. Enter its password." }
@@ -563,6 +572,26 @@ class HabitRepository @Inject constructor(
             goalTasks = backup.goalTasks.map(GoalValidator::normalizeForImport)
         )
         BackupValidator.validate(normalized)
+        return backup to normalized
+    }
+
+    /** Non-destructive merge import: never deletes existing records or overwrites local settings. */
+    suspend fun mergeFrom(uri: Uri, password: CharArray? = null): BackupMergeSummary = backupMutex.withLock { withContext(Dispatchers.IO) {
+        val (_, normalized) = decodeAndValidateBackup(uri, password)
+        val summary = BackupMergeImport.mergeIntoDatabase(db, normalized)
+        runCatching { com.lifetrack.app.reminder.HabitAlarmScheduler.reconcileAll(context) }
+        summary
+    } }
+
+    fun isDatabaseVaultEnabled(): Boolean = DatabaseVault.isVaultEnabled(context)
+
+    suspend fun toggleDatabaseVault(enable: Boolean): VaultResult = backupMutex.withLock {
+        if (enable) DatabaseVault.enableVaultEncryption(context, db)
+        else DatabaseVault.disableVaultEncryption(context, db)
+    }
+
+    suspend fun importFrom(uri: Uri, password: CharArray? = null) = backupMutex.withLock { withContext(Dispatchers.IO) {
+        val (backup, normalized) = decodeAndValidateBackup(uri, password)
         db.withTransaction {
             // Restoring must never silently weaken the local lock: the local flag survives every import.
             val keepAppLock = (dao.getSettings() ?: AppSettings()).appLockEnabled

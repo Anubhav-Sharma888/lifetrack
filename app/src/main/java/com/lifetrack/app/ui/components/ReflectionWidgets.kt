@@ -46,8 +46,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lifetrack.app.data.DailyReflection
 import com.lifetrack.app.ui.AlmanacType
+import com.lifetrack.app.ui.LocalPrivacyMaskEnabled
 import com.lifetrack.app.ui.almanacColors
 import com.lifetrack.app.ui.almanacFieldColors
+import com.lifetrack.app.ui.maskPrivateText
+import com.lifetrack.app.ui.privacyMaskBlur
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -226,12 +229,20 @@ fun ReflectionEditorCard(
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text("Cancel") }
             } else {
+                val masked = LocalPrivacyMaskEnabled.current
                 val mood = reflection?.mood
                 if (mood != null) {
-                    Text("${moodEmoji(mood)} ${moodLabel(mood)}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (masked) "🔒 Mood hidden" else "${moodEmoji(mood)} ${moodLabel(mood)}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
                 reflection?.journal?.let { journal ->
-                    Text(journal, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        maskPrivateText(journal, masked, "Private reflection hidden"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.privacyMaskBlur(masked)
+                    )
                 }
                 if (reflection == null) {
                     Text(

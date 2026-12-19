@@ -66,7 +66,15 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GoalsScreen(vm: GoalViewModel, onAdd: () -> Unit, onOpen: (Long) -> Unit, onImport: () -> Unit, onSessions: () -> Unit = {}) {
+internal fun GoalsScreen(
+    vm: GoalViewModel,
+    onAdd: () -> Unit,
+    onOpen: (Long) -> Unit,
+    onImport: () -> Unit,
+    onSessions: () -> Unit = {},
+    burnoutReport: com.lifetrack.app.domain.BurnoutReport? = null,
+    onRescheduleOverflow: ((List<String>) -> Unit)? = null
+) {
     val hub by vm.hub.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshToday() }
     val dateFormatter = rememberRowDateFormatter()
@@ -133,6 +141,20 @@ internal fun GoalsScreen(vm: GoalViewModel, onAdd: () -> Unit, onOpen: (Long) ->
                     contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    burnoutReport?.let { report ->
+                        if ((report.risk == com.lifetrack.app.domain.WorkloadRisk.STRETCHED ||
+                                report.risk == com.lifetrack.app.domain.WorkloadRisk.OVERCOMMITTED) &&
+                            onRescheduleOverflow != null
+                        ) {
+                            item(key = "goal-burnout-banner") {
+                                BurnoutAlertBanner(
+                                    report = report,
+                                    enabled = true,
+                                    onRescheduleOverflow = { onRescheduleOverflow(report.overflowSessionUuids) }
+                                )
+                            }
+                        }
+                    }
                     item(key = "goals-hero") {
                         val totalTasksAll = hub.cards.sumOf { it.totalTasks }
                         val doneTasksAll = hub.cards.sumOf { it.completedTasks }

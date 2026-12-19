@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +68,11 @@ import com.lifetrack.app.data.GoalTask
 import com.lifetrack.app.data.GoalTaskStatus
 import com.lifetrack.app.domain.GoalProgress
 import com.lifetrack.app.domain.GoalTimeline
+import com.lifetrack.app.domain.PaceCalculator
+import com.lifetrack.app.domain.PaceStatus
+import com.lifetrack.app.ui.components.GlassPillBadge
 import com.lifetrack.app.ui.components.LiquidGlassCanvas
+import com.lifetrack.app.ui.components.LiquidGlassCard
 import com.lifetrack.app.ui.components.goalsAmbientOrbs
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.Color
@@ -135,6 +140,7 @@ internal fun GoalDetailScreen(goalId: Long, vm: GoalViewModel, onBack: () -> Uni
                     onMoveDeadline = { dialog = "moveGoalDeadline" })
             }
             item(key = "progress") { ProgressSection(state, dateFormatter) }
+            item(key = "pace") { PaceVelocityCard(state) }
             item(key = "timeline") { TimelineSection(state, dateFormatter) }
             item(key = "phases-header") {
                 SectionHeader("Phases") { TextButton(enabled = !busy, onClick = {
@@ -336,6 +342,43 @@ internal fun statusLabel(status: String): String = when (com.lifetrack.app.data.
     com.lifetrack.app.data.GoalStatus.COMPLETED -> "Completed"
     com.lifetrack.app.data.GoalStatus.PAUSED -> "Paused"
     com.lifetrack.app.data.GoalStatus.CANCELLED -> "Cancelled"
+}
+
+/** Dynamic exam & deadline pace calculator card with optional early-finish buffer chips. */
+@Composable
+private fun PaceVelocityCard(state: GoalDetailState) {
+    var bufferDays by rememberSaveable(state.goal.id) { mutableStateOf(0) }
+    val almanac = almanacColors()
+    val pace = remember(state.goal, state.tasks, state.today, bufferDays) {
+        PaceCalculator.forGoal(state.goal, state.tasks.map { it.task }, state.today, bufferDays)
+    }
+    val accent = when (pace.status) {
+        PaceStatus.COMPLETED -> almanac.emerald
+        PaceStatus.ON_TRACK -> almanac.sapphire
+        PaceStatus.ACCELERATE -> almanac.gold
+        PaceStatus.OVERDUE -> MaterialTheme.colorScheme.error
+        PaceStatus.NO_DEADLINE -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), rimAccent = accent, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Pace & Velocity", style = MaterialTheme.typography.titleMedium)
+                GlassPillBadge(pace.status.name.replace('_', ' '), accent)
+            }
+            Text(pace.headline, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (state.goal.targetDate != null && pace.status != PaceStatus.COMPLETED) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 3, 7).forEach { days ->
+                        FilterChip(
+                            selected = bufferDays == days,
+                            onClick = { bufferDays = days },
+                            label = { Text(if (days == 0) "On date" else "-${days}d buffer") }
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** The vertical timeline: phase windows with a current-period marker, milestone deadlines below. */

@@ -37,7 +37,9 @@ import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -350,6 +352,22 @@ private fun AchievementCard(progress: Achievements.Progress, onOpen: () -> Unit,
                     overflow = TextOverflow.Ellipsis
                 )
                 AchievementStateLine(progress)
+            }
+            if (progress.achieved) {
+                val context = LocalContext.current
+                IconButton(
+                    onClick = {
+                        val bitmap = ShareCardExporter.renderTrophyCard(
+                            trophyTitle = definition.title,
+                            trophySubtitle = definition.description,
+                            categoryLabel = categoryTitle(definition.category),
+                            earnedDateText = "VERIFIED ON-DEVICE"
+                        )
+                        ShareCardExporter.shareBitmap(context, bitmap, "lifetrack_trophy_${definition.id}", "Share milestone card")
+                    }
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share ${definition.title}", tint = accent)
+                }
             }
         }
     }

@@ -1,152 +1,134 @@
-# LifeTrack 3.0.0
+# LifeTrack
 
-A 100% offline-first native Android habit, goal roadmap, and study-session tracker built with Kotlin, Jetpack Compose Material 3 (**OLED Liquid Glass & 3D Studio** design system), Room, MVVM + repository, Hilt, WorkManager, and Glance. All user records and settings remain strictly local — there is no account, `INTERNET` permission, analytics SDK, advertising SDK, server, or automatic app-data cloud backup.
+**A 100% offline-first native Android habit tracker, goal roadmap planner, and focus execution studio** built with Kotlin, Jetpack Compose Material 3 (**OLED Liquid Glass & 3D Studio** UI), Room, Hilt, WorkManager, Glance, and opt-in SQLCipher encryption.
 
-Open this directory directly in Android Studio. The native Android app is canonical. The accompanying localhost browser preview (`Preview/`) is a separate implementation with separate browser storage; it neither runs the APK nor shares the Android database.
+[![Latest Release](https://img.shields.io/github/v/release/Anubhav-Sharma888/lifetrack?color=10b981&label=release)](https://github.com/Anubhav-Sharma888/lifetrack/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-Signed%20APK%20v3.1.0-3b82f6?logo=android&logoColor=white)](https://github.com/Anubhav-Sharma888/lifetrack/releases/latest)
+[![Release Workflow](https://github.com/Anubhav-Sharma888/lifetrack/actions/workflows/lifetrack-release.yml/badge.svg)](https://github.com/Anubhav-Sharma888/lifetrack/actions/workflows/lifetrack-release.yml)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.1.21-7f52ff?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Jetpack Compose](https://img.shields.io/badge/Compose-BOM%202025.05.01-4285f4?logo=jetpackcompose&logoColor=white)](app/build.gradle.kts)
+[![Min SDK](https://img.shields.io/badge/Android-API%2026%2B%20(minSdk%2026)-3ddc84?logo=android&logoColor=white)](app/build.gradle.kts)
+[![Offline First](https://img.shields.io/badge/Internet%20Permission-NONE-0f172a)](app/src/main/AndroidManifest.xml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b.svg)](LICENSE)
 
-## Highlights in LifeTrack 3.0
+> **No accounts. No `INTERNET` permission. No analytics SDKs. No cloud sync.** All habits, journals, goals, study sessions, alarms, and backups stay strictly on your device.
 
-- **OLED Liquid Glass & 3D Studio UI:** Tactile frosted translucent surfaces (`ui/components/LiquidGlass.kt`), radial atmospheric nebula lighting, top-lit specular glass rims, studio-lit 3D vector orbs, glowing progress telemetry rings, floating 5-tab Liquid Glass dock (`Today`, `Activities`, `Goals`, `Analytics`, `Settings`), and selectable **Porcelain Light Glass** mode.
-- **Habits, Flexible Scheduling & Smart Streaks:** Weekday schedules, Every-N-Days cadence grids, Weekly Quotas (`X times/week`), Smart Streak protection decisions, monthly streak freezes, daily mood & reflection journaling, CSV export, and sustained foreground **Habit Ringing Alarms** (`alarm/AlarmRingService.kt`).
-- **Goal Roadmaps & AI Goal Plan Import:** Structured multi-level roadmaps (`Goals → Phases → Milestones → Tasks` with prerequisite dependency gates and cycle detection), non-destructive rescheduling with revision history, read-only `Goal ↔ Habit` activity links, and transactional **Goal Plan JSON (`lifetrack.goal-plan` v1)** preview & conflict-resolved partial import (`Keep existing` / `Use imported` / `Copy as new` / `Skip`).
-- **Study Sessions & Planned-vs-Actual Analytics:** Timezone-safe planned wall-clock scheduling paired with UTC actual execution timestamps, WorkManager start/end reminders, missed/partial session recovery & snooze flows, and goal session delay/variance analytics.
-- **Directional Activities, 3D Achievements & Biometric Vault:** Daily log, rising position, falling measure, and personal-best activity tracking; 3D milestone trophies with persisted acknowledgments; and an opt-in local-only **Biometric / Device-Credential App Lock** (never serialized into backups).
-- **Persistent Signed In-Place Updates:** Canonical package ID `com.lifetrack.app`, signed across releases with a persistent 4096-bit release keystore via GitHub Actions (`.github/workflows/lifetrack-release.yml`) so installing newer GitHub Release APKs updates existing data seamlessly in place.
+---
 
-## Build, install and upgrade
+## Visual Walkthrough (All Core & v3.1 Screens)
 
-1. Install Android Studio, JDK 17+ (JDK 17 or 21), Android SDK Platform 36 and Build Tools 35.0.0. The project pins Android Gradle Plugin 8.10.1, Gradle 8.11.1 (compatible with 8.14.x) and Kotlin 2.1.21.
-2. Open this directory, sync Gradle and Run `app` on Android 8.0 / API 26 or later.
-3. Run `./gradlew --max-workers=2 --no-parallel --no-daemon assembleDebug testDebugUnitTest lintDebug` (Windows: `gradlew.bat --max-workers=2 --no-parallel --no-daemon assembleDebug testDebugUnitTest lintDebug`). The first build downloads development dependencies; the installed app works completely offline.
-4. Release APKs published on [GitHub Releases](https://github.com/Anubhav-Sharma888/lifetrack/releases) use canonical `applicationId = "com.lifetrack.app"`, enable R8 shrinking, and are signed with the persistent LifeTrack release key so installing a new release APK updates your existing `com.lifetrack.app` installation in place without creating duplicate apps. Read [UPGRADE.md](UPGRADE.md); never uninstall or clear storage to work around a signature mismatch with older debug-signed preview forks (`com.lifetrack.app.preview`) — export a JSON backup first and import it into `com.lifetrack.app`.
+> *UI Design Previews exported directly from the official [LifeTrack Figma Liquid Glass 3D Redesign](https://www.figma.com/design/CC1ZeYe2hMTtvAcMY0Iie4) (`v3.0` + `v3.1`). Replaceable with physical-device captures after device QA.*
 
-The current source is **`versionCode = 21`**, **`versionName = "3.0.0"`**, **Room schema 15** (with additive migrations `1 → 15` and exported schemas in `app/schemas/`), and supports **JSON backup formats v1–v14** (plus `lifetrack.goal-plan` schema v1 for partial goal-plan imports).
+### Daily Habits, Themes & Roadmaps
 
-## Backup, restore and migration safety
+| Today — OLED Dark Glass | Today — Porcelain Light Glass | Goals & Roadmaps Hub | Analytics & Telemetry |
+| :---: | :---: | :---: | :---: |
+| ![Today OLED Dark](docs/screenshots/01_today_oled.png) | ![Today Porcelain Light](docs/screenshots/02_today_light.png) | ![Goals Roadmap](docs/screenshots/03_goals_roadmap.png) | ![Analytics Telemetry](docs/screenshots/04_analytics_telemetry.png) |
+| Hero completion ring, 7-day recording strip, spine-free 3D habit cards, Privacy Mask toggle, and peeking **Up Next · Sessions** carousel. | Full daylight Porcelain Light Glass theme selectable from **Settings → Theme** with crisp contrast and soft ambient halos. | Multi-level `Goals → Phases → Milestones → Tasks` hub with status filters, progress telemetry, AI Plan Import, and Study Sessions shortcut. | Today / Week / Month glowing rings, matched You vs. You comparisons, 28-day heatmap, streaks, mood breakdown, and offline share card trigger. |
 
-Settings offers plain JSON and password-encrypted JSON (`AES-256-GCM` + `PBKDF2-HMAC-SHA256`) exports, CSV habit/activity exports, and a single unified **Import Backup** action that inspects the chosen file automatically. Plain backups restore without a password prompt; encrypted backups prompt for their original password. Every backup is strictly validated before the database is transactionally replaced, and older backup versions (`v1–v13`) are upgraded in memory automatically. Plain JSON files contain unencrypted notes and reflections — keep them private.
+### Study Execution, Trophies & Ambient Surfaces
 
-## Architecture overview (foundational notes & source map)
+| Study Sessions & Recovery | 3D Achievements Gallery | Focus Timer & Audio Synth | AOD Clock, Widget & Tile |
+| :---: | :---: | :---: | :---: |
+| ![Study Sessions](docs/screenshots/05_study_sessions.png) | ![3D Achievements Gallery](docs/screenshots/06_trophies_vault.png) | ![Focus Timer & Offline Audio](docs/screenshots/07_v31_focus_audio.png) | ![AOD Clock, Widget & Quick Tile](docs/screenshots/08_v31_aod_widget_tile.png) |
+| Planned wall-clock vs UTC actual sessions, awaiting-review recovery, snooze/partial/skip decisions, and burnout warning banner. | Studio-lit 3D milestone orbs with persisted acknowledgments, progress bars, and one-tap **Share Trophy Card** (`1080×1350` PNG). | Pomodoro, Countdown & Stopwatch modes, live Kotlin `AudioTrack` Brown/Pink/Binaural synthesis, and opt-in linked habit auto-credit. | Burn-in-safe `#000000` OLED AOD clock (`±18 dp/min` shift), second Glance **Goal & 7-Day Streak** widget, Quick Tile, and app shortcuts. |
 
-`settings.gradle.kts`, root `build.gradle.kts`, `gradle.properties`, `gradle/wrapper/` and `app/build.gradle.kts` contain the full configuration. Both wrapper scripts and the official wrapper binary are included. Dependencies are pinned: Compose BOM, Room/KSP, Hilt, Navigation, Kotlin Serialization, WorkManager, Glance, Vico and Reorderable. DataStore's preference dependency is included as requested; **Room is the canonical preference store** so settings restore atomically with user records.
+### On-Device Intelligence, Security & Physical Triggers
 
-`LifeTrackApplication.kt` observes local changes and synchronizes widget/reminder work. `di/AppModule.kt` provides Room and registers the migration. `MainActivity.kt` hosts Compose and notification navigation.
+| Correlations, Burnout & Privacy Mask | SQLCipher Vault, Merge Import & NFC/QR |
+| :---: | :---: |
+| ![Correlations & Burnout](docs/screenshots/09_v31_correlations_burnout.png) | ![SQLCipher Vault, Merge Import & NFC/QR](docs/screenshots/10_v31_vault_merge_nfc.png) |
+| Local Pearson `r` & Spearman `ρ` correlation insights (same-day and next-day lag), rolling 4-week overcommitment detector with `+7d` reschedule, blurred private notes, and offline Wrapped share card. | Opt-in AES-256 SQLCipher database-at-rest Vault (Android Keystore wrapped), non-destructive **Merge (keep existing)** full-backup import, and pure-Kotlin QR / NFC sticker triggers (`lifetrack://`). |
 
-The app declares `VIBRATE` and `POST_NOTIFICATIONS`. The merged manifest also contains WorkManager's normal `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED` and `FOREGROUND_SERVICE` permissions, plus the generated signature-protected dynamic-receiver permission. Network-state observation does not grant Internet access. There is no `INTERNET`, broad storage or exact-alarm permission. See [PRIVACY.md](PRIVACY.md).
+---
 
-## Step 2 — Database
+## Quick Start — Installing & Updating
 
-`data/Models.kt`, `HabitDao.kt`, `AppDatabase.kt` and `DatabaseMigrations.kt` implement schema version 2. Dates are local epoch days in SQLite and ISO 8601 in JSON; timestamps are epoch milliseconds. Exported Room schemas 1 and 2 are in `app/schemas/`. The registered `MIGRATION_1_2` preserves existing data; no destructive fallback is enabled.
+1. Download **`LifeTrack-3.1.0.apk`** (and optional `.sha256` checksum) from [GitHub Releases](https://github.com/Anubhav-Sharma888/lifetrack/releases/latest).
+2. Install on Android **8.0 / API 26 or later**.
+3. **In-place updates:** All official releases from `v2.8.0-preview.2` onward share the canonical package **`com.lifetrack.app`** and persistent 4096-bit release signing key — installing a newer release APK updates right over your existing app without creating duplicates or losing data.
+4. Coming from an older pre-`v2.8` debug-signed preview fork (`com.lifetrack.app.preview`)? Read [UPGRADE.md](UPGRADE.md) to export your JSON backup and merge/import it safely before removing the old preview app.
 
-| Table | Fields and relationships |
+---
+
+## Complete Feature Guide (`v3.1.0`)
+
+### 1. Habits, Flexible Scheduling & Smart Streaks
+- **Three scheduling modes** with immutable effective-date history: `WEEKDAYS`, `EVERY_N_DAYS` cadence grids, and `WEEKLY_QUOTA` (`X times/week`, ISO Mon–Sun).
+- **Quantitative targets & exact undo:** Increment partial amounts (`IN_PROGRESS` until reaching target), long-press for notes/status, and undo safely without overwriting newer edits.
+- **Smart Streaks & Monthly Freeze:** Choose `STRICT`, `AUTOMATIC` (partial-credit threshold), or `MANUAL` per-day streak decisions, plus one app-wide monthly streak freeze.
+- **Daily mood & journal reflections:** Optional 1–5 mood and 2,000-char journal entry per local date, redactable/blurred on demand via the **Privacy Mask** toggle.
+- **Exact Ringing Alarms:** Foreground `AlarmRingService` (`mediaPlayback`) using `AlarmManager.setAlarmClock` when `SCHEDULE_EXACT_ALARM` is granted, with graceful inexact fallback and reboot/timezone reconciliation.
+
+### 2. Goal Roadmaps, Pace Velocity & AI Plan Import
+- **Structured hierarchy:** `Goals → Phases → Milestones → Tasks` with directed prerequisite dependency edges, DFS cycle detection, and permanent canonical UUIDs.
+- **Non-destructive rescheduling:** Shifts task/phase/milestone/goal dates while recording audit rows in `goal_schedule_revisions` (never fabricating completion timestamps).
+- **Smart Exam & Deadline Pace Calculator:** Dynamically computes required tasks/day or directional units/day (e.g., book pages/day) with `0 / 3 / 7d` early-finish buffer chips. Skipped tasks remain honestly counted as uncompleted work.
+- **Goal Plan JSON (`lifetrack.goal-plan` v1):** Import AI-generated or hand-authored roadmaps with UUID duplicate classification (`Keep existing` / `Use imported` / `Copy as new` / `Skip`) and one-transaction rollback. See [docs/GOAL_PLAN_FORMAT.md](docs/GOAL_PLAN_FORMAT.md).
+
+### 3. Study Sessions, Live Focus Timer & Procedural Audio
+- **Timezone-safe sessions:** Planned wall-clock intent stored in an IANA zone alongside UTC actual execution evidence, with partial/skip/snooze recovery and planned-vs-actual analytics.
+- **Peeking Today Carousel:** Upcoming and active `IN_PROGRESS` sessions surface in a horizontal peeking `LazyRow` on `TodayScreen` with one-tap Focus Timer launch.
+- **Live Liquid-Glass Focus Timer & AOD Mode:** Pomodoro, Countdown, and Stopwatch modes, preset durations (`15/25/45/60/90m`), `FLAG_KEEP_SCREEN_ON`, and an ultra-dim `#000000` OLED clock face that drifts `±18 dp/min` to prevent burn-in.
+- **Zero-Asset Focus Audio Synthesizer:** Real-time procedural stereo PCM streamed via Kotlin `AudioTrack` (`Brown Noise`, `Pink Noise`, `Binaural 14 Hz`, `Binaural 40 Hz`) — zero MP3 downloads.
+- **Live Countdown Notification Actions:** `IN_PROGRESS` sessions display a native Android `Chronometer` countdown notification (lock-screen private) with **`Complete`** and **`+5 min`** buttons.
+- **Opt-In Habit-to-Session Auto-Credit:** Check linked quantitative habits when completing a study session (or finishing the Focus Timer) to credit minutes/hours automatically without double data entry.
+
+### 4. Android-Native Friction Reducers
+- **Quick Settings Tile (`TileService`):** Pull down the shade to complete your top due habit in one tap or launch the active Focus Timer (shows `"Locked — tap to open"` with zero data read when App Lock is on).
+- **App Shortcuts:** Long-press the launcher icon for **Start Focus**, **Log Mood**, or **Quick Check-in**.
+- **Two Glance Home-Screen Widgets:** Today's check-in widget + the OLED **Goal Countdown & 7-Day Heatmap Streak** widget (both App Lock safe).
+- **Physical NFC Tags & Offline QR Triggers:** Pure-Kotlin QR matrix encoder (Versions 1–4) and optional NFC NDEF URI writer for `lifetrack://checkin/<id>` and `lifetrack://session/<uuid>` desk/gym stickers — always gated behind `AppLockGate`.
+
+### 5. On-Device Analytics & 120 Hz Performance
+- **Correlation Matrix (Zero Cloud AI):** Computes Pearson `r` and tie-aware Spearman `ρ` across mood, habit completion rate, study minutes, and workout/directional activities (both same-day and next-day lag) with observational threshold-split insights.
+- **Burnout & Overcommitment Detector:** Flags weeks where scheduled sessions + tasks + milestones exceed rolling 4-week execution capacity, offering one-tap non-destructive `+7d` overflow session rescheduling.
+- **Shareable `1080×1350` Progress & Trophy Cards:** Rendered offline onto Android `Bitmap`/`Canvas` and shared via `FileProvider`.
+- **120 Hz Shader Caching & Baseline Profile:** `LiquidGlass.kt` caches radial/vertical/sweep gradients via `Modifier.drawWithCache`, paired with startup hot-path rules in `app/src/main/baseline-prof.txt` installed via `androidx.profileinstaller`.
+
+### 6. Privacy, Backups & SQLCipher Encryption
+- **Room Schema 15 (20 tables):** Explicit additive migrations `1 → 15` with exported schemas in `app/schemas/` and zero destructive fallback.
+- **Backups (`v1–v14`) + Merge Import:** Export plain JSON, password-encrypted JSON (`AES-256-GCM`, 600k `PBKDF2-HMAC-SHA256`), or CSV. Import offers both **Replace all** and non-destructive **Merge (keep existing)** (matching habits by `(name, startDate)`, activities by `(name, unit)`, and goals/sessions/alarms by UUID; never deletes rows or overwrites local settings).
+- **Automatic Daily Local SAF Snapshots:** Pick a phone folder once in **Settings → Data & backups** to save daily `lifetrack-auto-*.json` snapshots offline (retaining the latest 7 files).
+- **Opt-In SQLCipher Database-at-Rest Vault:** Encrypts `lifetrack.db` on disk with **AES-256 SQLCipher** (`net.zetetic:sqlcipher-android:4.6.1`) using a random 32-byte passphrase wrapped in the Android Keystore (`PRAGMA integrity_check == "ok"` verified before atomic swap).
+- **Biometric App Lock & Privacy Mask:** `BiometricPrompt` + `FLAG_SECURE` lock gate across all routes, deep links, widgets, and Quick Tile, complemented by on-demand note/journal blurring.
+
+---
+
+## Permissions ([`AndroidManifest.xml`](app/src/main/AndroidManifest.xml))
+
+| Permission | Purpose |
 | --- | --- |
-| `habits` | Auto-generated Long ID, name/description/icon/color, start date, archive flag/date, order/category/timestamps; indexed nullable `afterHabitId` self-reference with SET NULL; scheduled weekdays, effective-date schedule history, integer target/unit and optional reminder time |
-| `habit_logs` | Auto-generated ID, cascading habit reference, date, COMPLETED / SKIPPED / FAILED / IN_PROGRESS, numeric progress, note, frozen flag/timestamps; unique `(habitId, date)` and date index |
-| `habit_pauses` | Cascading habit reference, inclusive start and nullable exclusive end; unique `(habitId, startDate)`; an open interval represents the current archive |
-| `freeze_usage` | Calendar-month primary key and redemption timestamp; survives habit deletion |
-| `app_settings` | Singleton theme/dynamic color, haptic/animation preferences, monthly reminder opt-in and last successful export timestamp |
-| `reminder_deliveries` | Operational once-per-day ledger keyed by `(habitId, date)` with timestamp and cascading reference; excluded from manual backups |
+| `VIBRATE` | Optional haptic feedback on check-ins and alarms |
+| `POST_NOTIFICATIONS` | Opt-in habit, session, countdown, backup, and alarm notifications |
+| `SCHEDULE_EXACT_ALARM` | Exact habit ringing alarms via `AlarmManager.setAlarmClock` (inexact fallback if denied) |
+| `USE_FULL_SCREEN_INTENT` | Full-screen lock-screen display for active ringing alarms |
+| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Sustained alarm audio playback in `AlarmRingService` |
+| `RECEIVE_BOOT_COMPLETED` | Reconciling alarms and reminders after reboot, time/zone change, or update |
+| `NFC` (hardware optional) | Reading/writing optional offline `lifetrack://` desk/gym tags |
+| `INTERNET` | **Not declared** — LifeTrack has zero network access |
 
-Migration makes old daily habits scheduled all seven weekdays with target 1. Old COMPLETED logs receive progress 1; other statuses receive progress 0. IDs, notes, timestamps, stacks, order, settings and freezes remain. Existing archived habits receive an open pause from archive date + 1. Earlier archive/restore intervals never stored by version 1 cannot be reconstructed.
+---
 
-Stacks cannot form cycles. Deleting a parent detaches linked habits; deleting a habit cascades its logs, pauses and delivery ledger, including when it was just created without logs.
+## Building & Testing From Source
 
-## Step 3 — Repository and ViewModel
+- **Prerequisites:** Android Studio, JDK 17 or 21, Android SDK Platform 36, Build Tools 35.0.0 (`minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`, AGP `8.10.1`, Kotlin `2.1.21`).
+- **Run full verification locally:**
+  ```bash
+  ./gradlew --max-workers=2 --no-parallel --no-daemon assembleDebug testDebugUnitTest lintDebug
+  ```
+  (Windows: `gradlew.bat --max-workers=2 --no-parallel --no-daemon assembleDebug testDebugUnitTest lintDebug`)
+- **Automated release CI:** Pushing a `v*` tag triggers [`.github/workflows/lifetrack-release.yml`](.github/workflows/lifetrack-release.yml), which verifies canonical `applicationId`, runs the full unit/UI test suite, `lintDebug`, R8 `assembleRelease`, `apksigner` verification, SHA-256 checksums, and publishes the signed APK to GitHub Releases.
 
-`data/HabitRepository.kt` is the write boundary for screens, widgets, notifications and files. Transactions protect daily upserts, numeric increments, exact undo, ordering, freezes, deletion and backup replacement. Future check-ins, pre-start dates, unscheduled weekdays, recorded pause dates and edits to archived check-ins are rejected. A start date cannot move after an existing check-in.
+---
 
-**Any saved log protects its habit's target and unit**, including skipped, failed and partial entries. The editor explains this and the repository enforces it. Create a new habit for a different goal; logged quantities are never rewritten to match a new target. Other habit settings remain editable under their validation rules.
+## Documentation Map
 
-`ui/HabitViewModel.kt` exposes `StateFlow<LifeTrackState>`, loading/error and busy states, and committed UI events. Writes are serialized and failed saves retain drafts. Today updates on resume and every 30 seconds while the process lives. `domain/Analytics.kt` contains pure rules; due-day counting uses arithmetic intervals rather than allocating every historical date.
-
-## Step 4 — Reusable components
-
-- `ui/components/HabitCard.kt`: 16 dp rounded bordered card, quantity progress and animated `CheckInButton` with accessible state/long press.
-- `HeatmapWidget.kt`: scrollable percentage-density grid, legend, selected-day details and accessible previous/next controls.
-- `CompletionTrend.kt`: interactive Vico rolling-rate chart and accessible exact-date/value slider.
-- `UiPreferences.kt`: shared haptic/motion controls respected by check-in/chart feedback.
-- `ui/DateSelection.kt`: Material date picker; future check-ins are unavailable, future habit starts are allowed.
-
-The visual style uses whitespace, readable type and subtle borders. Dynamic wallpaper colors work on Android 12+, with fixed light/dark fallback. Separate Settings switches control haptics and animations. When enabled, completion fills/scales the circle and relative Days 7, 30, 100 and 365 trigger subtle confetti. Analytics cards adapt for narrow widths and larger text.
-
-## Step 5 — Main screens
-
-`ui/LifeTrackApp.kt` supplies Today / Analytics / Settings navigation, detail/editor routes, snackbars, guarded undo and celebration effects.
-
-- **Today:** create habits or use templates; search text and filter category or Due / Completed / Rest & planned status; select past dates; complete or increment quantities. Long press edits status/notes. Drag to reorder, or use the handle menu / screen-reader Move up/down actions. Future/rest-day check-ins are disabled. Empty states explain next actions.
-- **Editor:** name, description, emoji/icon, category/color, start date, weekdays, target/unit, inexact local reminder and optional stack. `HabitTemplates.kt` supplies reading, movement, stillness, water and writing suggestions. Stacking is a cue, not a prerequisite. Unsaved edits prompt before discarding.
-- **Detail:** current/best streak, total completions, quantities/status/notes, backfill, freeze, Vico trend, whole-routine heatmap and archive/restore. Permanent deletion first warns, then requires typing `DELETE` separately. Dialogs retain failed drafts and expose inline errors.
-- **Analytics:** heatmap, metrics, Today/Week/Month rings, matched elapsed-period You vs. You, category donut, eight-week bars with exact-value slider and streak leaderboard. All statistics respect effective schedules and recorded pauses.
-- **Settings:** normal/encrypted JSON export/import, last backup, monthly reminder, theme/dynamic color, haptic/motion controls, archived habits, About and uninstall warning.
-
-### Tracking rules
-
-- Day 1 is the start date; day numbers count calendar days including rest/pause dates. Future habits show their start date. The phone's current local calendar defines today; DST does not change day counts.
-- Select one or more weekdays. Edits take effect today and preserve earlier schedules in effective-date history. This supports weekdays, rather than arbitrary every-N-days or weekly quotas.
-- Progress below target is IN_PROGRESS; reaching target is COMPLETED. An incomplete today has until midnight and keeps yesterday's streak. A missing, FAILED or partial **past due day** breaks the chain.
-- Rest days, recorded pauses, SKIPPED and frozen days bridge streaks without adding completed days. Rates exclude skips. Heatmap density uses completed / **all** scheduled, unpaused eligible habits, including skips. Partial amounts are visible but do not count as completions. No-opportunity periods show a dash/explanation.
-- Archive preserves that day's history and opens a pause on **archive date + 1**. Restore closes it at the **restore date, exclusive**, so restore day is active when scheduled. Same-day archive/restore removes an empty interval. Recorded pause dates stay excluded after restore and cannot be backfilled; the relative day count continues.
-- One freeze per **target calendar month across the app** can protect a past due missing, FAILED or IN_PROGRESS day by making it frozen SKIPPED. Editing/deleting the log or habit does not refund the month. Unlimited explicit skips are separate.
-- Undo restores the exact previous log, including note, amount and frozen state, only if the habit identity and current saved log still match that operation. A newer edit, replacement import, archive or changed eligibility can reject undo instead of overwriting data. It never refunds a spent freeze.
-- Future days are excluded. Category charts use the current category for past completions. Weeks start Monday; comparisons match elapsed weekdays. Months match elapsed days, clamped to the previous month's length. Missing comparable history is explained.
-
-### Activities tracking modes
-
-- Activities (v1.7.0's free-form quantity ledger) now carry a tracking mode. **Daily log** preserves the original per-day semantics exactly; existing records are unaffected. Three directional modes reinterpret each entry's meaning without ever rewriting it: **rising position** (a book at page 50 → 75; the next entry is suggested at 76), **falling measure** (body weight 85 → 82 kg, tasks remaining — zero is reachable), and **personal best** (each entry is an attempt; the best attempt ever is the current record).
-- The current value is the latest dated entry for positions and measurements, the maximum ever for records. Progress indicators derive from an optional starting value (or the earliest entry) and an optional goal; a goal at or beyond the start in the wrong direction suppresses the indicator instead of guessing. New entries continue from history: positions and records suggest one step past the last position or best attempt, measurements continue from the last reading. Same-day edits keep the recorded value as the suggestion.
-- Window sums (weekly and 28-day totals) remain meaningful only for daily logs; directional activities show current value, start and goal instead, in the ledger cards, history dialogs and Analytics. Entries cannot be dated in the future — a clock-skew entry would otherwise make every later JSON export fail validation.
-
-## Step 6 — Export and import
-
-`data/Backup.kt` defines the JSON data formats (versions 1–5; v5 is required only when activities use directional tracking, and plain activities are exported without the version-5 keys so older app versions can still read them), dates, older-version normalization and strict validation. `HabitRepository.kt` captures a consistent transaction snapshot, writes UTF-8 off the main thread and updates the last-export timestamp only after the output stream successfully closes. Files include habits/IDs, logs/quantities, notes/timestamps, order/stacks, schedule history, pauses, settings and freeze usage. The operational reminder ledger is excluded and resets on import.
-
-Android's Storage Access Framework starts the create-file picker in Downloads when supported; you choose the actual location. No broad storage permission is needed. Google Drive or another provider is involved only if you select it in the system picker; LifeTrack never connects to it itself. See [SAF documentation](https://developer.android.com/training/data-storage/shared/documents-files).
-
-Plain, readable JSON remains available. `data/BackupCrypto.kt` optionally wraps it in an authenticated encrypted JSON envelope:
-
-| Property | Format |
-| --- | --- |
-| Wrapper | `kind = "lifetrack-encrypted"`, `version = 1`; distinct from inner data format version 2 |
-| Cipher | AES-256-GCM, 128-bit authentication tag, fresh random salt 16 bytes / IV 12 bytes per export |
-| Derivation | PBKDF2-HMAC-SHA256; new exports 600,000 iterations, accepted decryption range 210,000–600,000 |
-| Authentication | Ciphertext and canonical envelope metadata; changed files / wrong passwords are rejected |
-| Limits | Plain/decrypted JSON 10 MiB (10 × 1,024 × 1,024 bytes), encrypted envelope 15 MiB; sizes and KDF bounds checked before expensive processing |
-
-Encrypted export requires at least 10 password characters. Passwords are never persisted and cannot be recovered; keep a separate safe record. File encryption does **not** encrypt the local SQLite database, which resides in Android private app storage. This feature is not a security certification.
-
-Import confirms replacement, accepts normal version-1 JSON and upgrades it in memory; new exports use version 2. Encrypted files decrypt before the same checks. UTF-8 BOMs are accepted. Required fields, versions, enums, dates, progress/target consistency, colors, timestamps, IDs, daily uniqueness, relationships, cycles, pause intervals and freezes are checked **before deleting anything**. Bad passwords, future logs, malformed/unsupported/oversized files are rejected. All user records replace the database in one transaction. Invalid input or a failed transaction leaves the existing database intact. Import neither merges databases nor modifies the source file.
-
-Automatic app-data cloud/device-transfer backups exclude records through manifest and legacy / Android 12+ extraction rules; see [Android backup controls](https://developer.android.com/identity/data/autobackup). Uninstall or clearing storage deletes local data. Export before changing devices or removing the app; verify recovery while the original remains available.
-
-## Step 7 — Widget and local reminders
-
-`widget/LifeTrackWidget.kt` / `WidgetRefreshWorker.kt` provide a Glance widget of today's active scheduled habits. It reads one consistent Room snapshot using the indexed **today's logs** query rather than all history, and keeps no second habit database. The title opens the app. Check in completes the **whole target**, atomically and idempotently preserving its latest note; use the app for partial amounts. Archived/future/rest/paused habits are excluded.
-
-Actions verify the displayed date and habit creation identity to reject stale midnight or replacement-import buttons. Database changes and periodic work refresh widgets; Android can defer background work, and opening the app refreshes promptly. Launcher appearance/resize still need device QA.
-
-`reminder/HabitReminderWorker.kt` scans roughly every **15 minutes** when reminders are enabled. After the chosen local time, an incomplete habit on a scheduled, unpaused day can notify once per habit/day through a transactional ledger. Posting failure or newly denied permission releases the claim for retry; an old worker cannot release a replacement habit's claim. Tap opens the habit; Complete finishes its full goal, preserving notes. Actions guard stale dates/identities. Notifications request private lock-screen visibility with generic public text; device/user settings determine actual visibility.
-
-`reminder/BackupReminderWorker.kt` schedules one opt-in unique local 30-day worker. Recent exports suppress it; disabling cancels it; tapping opens Settings. Android 13+ requests notification permission when a reminder feature is enabled; denial does not block habit saving/check-in. No exact alarm or network operation is used. Android Doze, battery-saving and manufacturer policies may delay or suppress both reminders; they are **inexact prompts**, not exact-time alarms.
-
-## Source map
-
-Kotlin source root: `app/src/main/java/com/lifetrack/app/`.
-
-| Area | Files |
-| --- | --- |
-| Application/injection | `LifeTrackApplication.kt`, `MainActivity.kt`, `di/AppModule.kt` |
-| Persistence/backup | `data/Models.kt`, `HabitDao.kt`, `GoalModels.kt`, `GoalDao.kt`, `SessionModels.kt`, `SessionDao.kt`, `HabitAlarmModels.kt`, `HabitAlarmDao.kt`, `AppDatabase.kt`, `DatabaseMigrations.kt`, `HabitRepository.kt`, `GoalRepository.kt`, `SessionRepository.kt`, `SessionRecoveryRepository.kt`, `HabitAlarmRepository.kt`, `Backup.kt`, `BackupCrypto.kt`, `CsvExport.kt`, `GoalPlanDocument.kt`, `GoalPlanImport.kt` |
-| Domain rules | `domain/Analytics.kt`, `Scheduling.kt`, `ProgressTracking.kt`, `Achievements.kt`, `GoalTimeline.kt`, `GoalProgress.kt`, `GoalValidator.kt`, `GoalTransitions.kt`, `SessionTimePolicy.kt`, `GoalSessionAnalytics.kt`, `HabitAlarmRecurrence.kt` |
-| Navigation/screens | `ui/LifeTrackApp.kt`, `HabitViewModel.kt`, `GoalViewModel.kt`, `SessionViewModel.kt`, `HabitAlarmViewModel.kt`, `GoalPlanImportViewModel.kt`, `TodayScreen.kt`, `GoalsScreen.kt`, `GoalDetailScreen.kt`, `GoalEditorScreen.kt`, `GoalPlanImportScreen.kt`, `SessionsScreen.kt`, `SessionDetailScreen.kt`, `SessionEditorScreen.kt`, `HabitEditorScreen.kt`, `HabitDetailScreen.kt`, `AnalyticsScreen.kt`, `AchievementsScreen.kt`, `SchedulesScreen.kt`, `SettingsScreen.kt`, `AppLock.kt` |
-| Shared UI & Liquid Glass | `ui/Theme.kt`, `ui/components/LiquidGlass.kt`, `HabitCard.kt`, `AlmanacStat.kt`, `ReflectionWidgets.kt`, `HeatmapWidget.kt`, `CompletionTrend.kt`, `ActivityTracking.kt`, `UiPreferences.kt` |
-| Widget, alarms & reminders | `widget/LifeTrackWidget.kt`, `WidgetRefreshWorker.kt`; `alarm/AlarmRingService.kt`, `HabitAlarmScheduler.kt`, `AlarmBootReceiver.kt`; `reminder/HabitReminderWorker.kt`, `SessionReminderWorker.kt`, `ReminderPolicy.kt`, `BackupReminderWorker.kt` |
-| Android/resources | `app/src/main/AndroidManifest.xml`, `app/src/main/res/` including themes/fonts/icons, widget metadata and backup rules |
-| Schemas/docs/tests | `app/schemas/` (`1.json`–`15.json`), `docs/`, `app/src/test/java/com/lifetrack/app/` |
-
-## Validation and release review
-
-[VALIDATION.md](VALIDATION.md) records executed checks and artifact hashes. Final upgraded-source verification is recorded there when completed; an earlier build or a newly written test is not automatically a passing final run. The accompanying [evaluation](../LifeTrack-evaluation/senior-review.md) and [market research](../LifeTrack-evaluation/market-research.md) explain the fixed criteria and evidence limits. Scores are expert judgments of the inspected scope, not measured reliability or release certification.
-
-JVM rules/JSON/encryption and Room/Compose integration tests run through `gradlew.bat testDebugUnitTest`. Build/lint with `gradlew.bat assembleDebug lintDebug bundleRelease lintRelease`. Browser tests validate only the preview.
-
-Before public release, check physical devices: TalkBack/keyboard navigation, large text/narrow screens, themes, date/time-zone changes, haptics/motion, quantity/notes/undo, schedules, archive/restore/delete, reorder, SAF failures/cancellation, plain/encrypted backup recovery, same-key installed upgrades, widgets/resize, notification denial/actions/timing under idle restrictions. Keep backups/signing keys safe and review current Play requirements. See [PRIVACY.md](PRIVACY.md), [UPGRADE.md](UPGRADE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Layering, Room schema 15 (all 20 tables), backup v1–v14, merge import, and SQLCipher Vault internals
+- [UPGRADE.md](UPGRADE.md) — In-place update rules, migrating from older preview forks, SQLCipher & merge import guidance
+- [PRIVACY.md](PRIVACY.md) — Offline-first privacy and exact permission disclosures
+- [docs/GOAL_PLAN_FORMAT.md](docs/GOAL_PLAN_FORMAT.md) — `lifetrack.goal-plan` JSON specification & AI prompt guide
+- [docs/VALIDATION.md](docs/VALIDATION.md) — Verification records & historical reports (`docs/validation/`)
+- [docs/WORK_PROGRESS.md](docs/WORK_PROGRESS.md) — Development session history & QA checklist
+- [tools/web-preview/](tools/web-preview/) — Standalone localhost browser preview (separate storage, not shipped in APK)
+- [LICENSE](LICENSE) & [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — MIT license and third-party attributions

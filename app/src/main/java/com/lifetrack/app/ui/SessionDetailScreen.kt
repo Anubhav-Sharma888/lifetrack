@@ -15,10 +15,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Nfc
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -35,9 +38,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.liveRegion
@@ -47,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lifetrack.app.data.GoalSessionStatus
+import com.lifetrack.app.domain.DeepLinkRouter
+import com.lifetrack.app.domain.HabitCreditPlan
 import com.lifetrack.app.ui.components.LiquidGlassCanvas
 import com.lifetrack.app.ui.components.LiquidGlassCard
 import com.lifetrack.app.ui.components.goalsAmbientOrbs
@@ -58,7 +66,8 @@ import java.time.ZoneId
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SessionDetailScreen(uuid: String, vm: SessionViewModel = hiltViewModel(),
-                                 onBack: () -> Unit, onEdit: (String) -> Unit) {
+                                 onBack: () -> Unit, onEdit: (String) -> Unit,
+                                 onOpenFocus: ((String) -> Unit)? = null) {
     val detail by vm.detail.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val operationError by vm.operationError.collectAsStateWithLifecycle()
@@ -68,6 +77,27 @@ internal fun SessionDetailScreen(uuid: String, vm: SessionViewModel = hiltViewMo
     val timeFormatter = rememberTimeFormatter()
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showCancelConfirm by rememberSaveable { mutableStateOf(false) }
+    var showTriggerDialog by rememberSaveable { mutableStateOf(false) }
+    var creditPlans by remember { mutableStateOf<List<HabitCreditPlan>>(emptyList()) }
+    val selectedCreditIds = remember { mutableStateListOf<Long>() }
+    LaunchedEffect(session?.uuid, session?.goalId, session?.status) {
+        val sess = session
+        if (sess != null && sess.goalId != null) {
+            val mins = runCatching {
+                java.time.Duration.between(
+                    sess.plannedStartDate.atTime(sess.plannedStartTime),
+                    sess.plannedEndDate.atTime(sess.plannedEndTime)
+                ).toMinutes().toInt()
+            }.getOrDefault(30).coerceAtLeast(1)
+            val plans = vm.linkedHabitCreditPlans(sess, mins)
+            creditPlans = plans
+            if (selectedCreditIds.isEmpty() && plans.isNotEmpty()) {
+                selectedCreditIds.addAll(plans.map { it.habitId })
+            }
+        } else {
+            creditPlans = emptyList()
+        }
+    }
 
     LiquidGlassCanvas(orbs = goalsAmbientOrbs()) {
     Scaffold(
@@ -83,6 +113,14 @@ internal fun SessionDetailScreen(uuid: String, vm: SessionViewModel = hiltViewMo
             },
             actions = {
                 if (session != null) {
+                    if (onOpenFocus != null) {
+                        IconButton(onClick = { onOpenFocus(session.uuid) }) {
+                            Icon(Icons.Outlined.Timer, contentDescription = "Open focus timer")
+                        }
+                    }
+                    IconButton(onClick = { showTriggerDialog = true }) {
+                        Icon(Icons.Outlined.Nfc, contentDescription = "NFC and QR trigger")
+                    }
                     IconButton(enabled = !busy, onClick = { onEdit(session.uuid) }) {
                         Icon(Icons.Outlined.Edit, contentDescription = "Edit session")
                     }
@@ -179,11 +217,49 @@ internal fun SessionDetailScreen(uuid: String, vm: SessionViewModel = hiltViewMo
                 // automatically, and every control maps to a persisted state transition.
                 when (state) {
                     GoalSessionStatus.PLANNED, GoalSessionStatus.IN_PROGRESS -> {
+                        if (onOpenFocus != null) {
+                            OutlinedButton(enabled = !busy, onClick = { onOpenFocus(session.uuid) },
+                                modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Outlined.Timer, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Open Focus Timer & Audio")
+                            }
+                        }
+                        if (creditPlans.isNotEmpty()) {
+                            LiquidGlassCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Auto-credit linked habits on completion", style = MaterialTheme.typography.titleSmall)
+                                    creditPlans.forEach { plan ->
+                                        val checked = plan.habitId in selectedCreditIds
+                                        Row(
+                                            Modifier.fillMaxWidth().clickable {
+                                                if (checked) selectedCreditIds.remove(plan.habitId)
+                                                else selectedCreditIds.add(plan.habitId)
+                                            },
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = checked,
+                                                onCheckedChange = {
+                                                    if (it) {
+                                                        if (plan.habitId !in selectedCreditIds) selectedCreditIds.add(plan.habitId)
+                                                    } else selectedCreditIds.remove(plan.habitId)
+                                                }
+                                            )
+                                            Text(
+                                                "${plan.habitName}: +${plan.delta} ${plan.unit} (${plan.beforeProgress}→${plan.afterProgress}/${plan.targetCount})",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (state == GoalSessionStatus.PLANNED) {
                             Button(enabled = !busy, onClick = { vm.startSession(session.uuid) },
                                 modifier = Modifier.fillMaxWidth()) { Text("Start session") }
                         }
-                        Button(enabled = !busy, onClick = { vm.confirmCompletion(session.uuid) },
+                        Button(enabled = !busy, onClick = { vm.confirmCompletion(session.uuid, creditHabitIds = selectedCreditIds.toList()) },
                             modifier = Modifier.fillMaxWidth()) { Text("Confirm completed") }
                         OutlinedButton(enabled = !busy, onClick = { vm.recordPartial(session.uuid, reportedMinutes = partialMinutes) },
                             modifier = Modifier.fillMaxWidth()) { Text("Record partial ($partialMinutes min)") }
@@ -217,6 +293,13 @@ internal fun SessionDetailScreen(uuid: String, vm: SessionViewModel = hiltViewMo
             }
         }
     }
+    }
+    if (showTriggerDialog && session != null) {
+        NfcQrTriggerDialog(
+            title = "Tap or scan to launch \"${session.title}\" offline",
+            deepLinkUri = DeepLinkRouter.buildSessionFocusUri(session.uuid),
+            onDismiss = { showTriggerDialog = false }
+        )
     }
     if (showCancelConfirm && session != null) {
         ConfirmDialog(

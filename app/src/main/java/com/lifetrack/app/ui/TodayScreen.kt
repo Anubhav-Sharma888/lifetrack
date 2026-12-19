@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -56,7 +57,11 @@ fun TodayScreen(
     onOpen: (Long) -> Unit,
     onRestoreBackup: () -> Unit = {},
     onSchedules: () -> Unit = {},
-    onAchievements: () -> Unit = {}
+    onAchievements: () -> Unit = {},
+    onTogglePrivacyMask: (() -> Unit)? = null,
+    sessions: List<GoalSession> = emptyList(),
+    onOpenSession: ((String) -> Unit)? = null,
+    onOpenFocus: ((String) -> Unit)? = null
 ) {
     val busy by vm.busy.collectAsState()
     val wasReset by vm.wasReset.collectAsState()
@@ -153,6 +158,12 @@ fun TodayScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassUtilityPill {
+                            if (onTogglePrivacyMask != null) {
+                                PrivacyMaskToggleButton(
+                                    masked = LocalPrivacyMaskEnabled.current,
+                                    onToggle = onTogglePrivacyMask
+                                )
+                            }
                             IconButton(enabled = date > minimum, onClick = { selected = date.minusDays(1).toString() }) {
                                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous day")
                             }
@@ -237,6 +248,59 @@ fun TodayScreen(
                             completedDates = completedDates,
                             onSelect = { selected = it.toString(); focusUnmarked = false }
                         )
+                    }
+                }
+                val todaySessions = remember(sessions, state.today) {
+                    sessions.filter { sess ->
+                        val st = GoalSessionStatus.fromStored(sess.status)
+                        (st == GoalSessionStatus.IN_PROGRESS || st == GoalSessionStatus.PLANNED) &&
+                            sess.plannedStartDate >= state.today.minusDays(1)
+                    }.sortedWith(
+                        compareBy<GoalSession> { GoalSessionStatus.fromStored(it.status) != GoalSessionStatus.IN_PROGRESS }
+                            .thenBy { it.plannedStartDate }
+                            .thenBy { it.plannedStartTime }
+                    ).take(8)
+                }
+                if (todaySessions.isNotEmpty() && date == state.today) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("UP NEXT · SESSIONS", style = AlmanacType.labelCaps, color = almanac.sapphire)
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(end = 24.dp)
+                        ) {
+                            items(todaySessions, key = { it.uuid }) { sess ->
+                                val isLive = GoalSessionStatus.fromStored(sess.status) == GoalSessionStatus.IN_PROGRESS
+                                LiquidGlassCard(
+                                    onClick = { onOpenSession?.invoke(sess.uuid) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    rimAccent = if (isLive) almanac.emerald else almanac.sapphire,
+                                    modifier = Modifier.width(248.dp)
+                                ) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            GlassPillBadge(
+                                                text = if (isLive) "IN PROGRESS" else "${sess.plannedStartDate}",
+                                                accent = if (isLive) almanac.emerald else almanac.sapphire
+                                            )
+                                            if (onOpenFocus != null) {
+                                                IconButton(
+                                                    onClick = { onOpenFocus(sess.uuid) },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(Icons.Outlined.Timer, contentDescription = "Open focus timer", tint = almanac.emerald, modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        }
+                                        Text(sess.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text(
+                                            "${sess.plannedStartTime} – ${sess.plannedEndTime}",
+                                            style = AlmanacType.monoData,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (showNudge) {

@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Today’s habits with quick, private check-ins</string>
+    <string name="goal_widget_description">Nearest goal countdown, daily velocity &amp; 7-day heatmap streak</string>
+    <string name="tile_label">LifeTrack Focus</string>
+    <string name="shortcut_focus_short">Start Focus</string>
+    <string name="shortcut_focus_long">Start Focus Session</string>
+    <string name="shortcut_mood_short">Log Mood</string>
+    <string name="shortcut_mood_long">Log Daily Mood</string>
+    <string name="shortcut_checkin_short">Quick Check-in</string>
+    <string name="shortcut_checkin_long">Quick Habit Check-in</string>
 </resources>

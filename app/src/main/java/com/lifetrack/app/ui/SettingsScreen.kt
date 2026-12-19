@@ -33,6 +33,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.lifetrack.app.data.CsvExport
+import com.lifetrack.app.reminder.AutoBackupScheduler
+import com.lifetrack.app.reminder.AutoBackupStore
+import com.lifetrack.app.reminder.AutoBackupWorker
 import com.lifetrack.app.ui.components.LiquidGlassCanvas
 import com.lifetrack.app.ui.components.LiquidGlassCard
 import com.lifetrack.app.ui.components.StudioOrb3D
@@ -40,6 +43,7 @@ import com.lifetrack.app.ui.components.defaultTodayOrbs
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
@@ -80,6 +84,28 @@ fun SettingsScreen(
     var resetConfirmation by remember { mutableStateOf("") }
     var permissionMessage by remember { mutableStateOf<String?>(null) }
     var lockMessage by remember { mutableStateOf<String?>(null) }
+    var vaultEnabled by remember { mutableStateOf(runCatching { vm.isDatabaseVaultEnabled() }.getOrDefault(false)) }
+    var vaultDialog by rememberSaveable { mutableStateOf(false) }
+    var vaultStatusMessage by remember { mutableStateOf<String?>(null) }
+    var autoBackupUri by remember { mutableStateOf(AutoBackupStore.folderUri(context)) }
+    var autoBackupLastAt by remember { mutableStateOf(AutoBackupStore.lastSnapshotAt(context)) }
+    var autoBackupMessage by remember { mutableStateOf<String?>(null) }
+    var autoBackupRunning by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            AutoBackupStore.saveFolder(context, uri)
+            AutoBackupScheduler.sync(context)
+            autoBackupUri = uri
+            autoBackupMessage = "Daily offline snapshots scheduled (keeps latest ${AutoBackupStore.MAX_KEEP} files)."
+        }
+    }
     val export = rememberLauncherForActivityResult(CreateInDownloads("application/json")) { uri ->
         if (uri != null) {
             if (encryptedExport) { vm.clearOperationError(); pendingEncryptedExport = uri.toString(); backupPassword = ""; confirmPassword = "" }
@@ -154,6 +180,19 @@ fun SettingsScreen(
                 Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            HorizontalDivider()
+            SettingsAction(
+                title = "Database encryption (SQLCipher Vault)",
+                subtitle = if (vaultEnabled) "AES-256 SQLCipher active · Android Keystore wrapped"
+                else "Standard Android private storage · tap to enable AES-256 SQLCipher",
+                icon = Icons.Outlined.EnhancedEncryption,
+                enabled = !busy,
+                onClick = { vaultStatusMessage = null; vaultDialog = true }
+            )
+            vaultStatusMessage?.let {
+                Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall, color = almanac.emerald)
+            }
         }
         SettingsSection("Display & accessibility") {
             SettingsAction("Theme", settings.theme.lowercase().replaceFirstChar(Char::titlecase), Icons.Outlined.DarkMode, !busy) { themeDialog = true }
@@ -194,6 +233,56 @@ fun SettingsScreen(
             permissionMessage?.let {
                 Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HorizontalDivider()
+            SettingsAction(
+                title = "Automatic local folder backup",
+                subtitle = if (autoBackupUri == null) "Off · pick a local phone folder for daily JSON snapshots (zero cloud)"
+                else {
+                    val lastText = autoBackupLastAt?.let { ts ->
+                        Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault())
+                            .format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+                    } ?: "pending first run"
+                    "Daily SAF snapshots · keeps ${AutoBackupStore.MAX_KEEP} · $lastText"
+                },
+                icon = Icons.Outlined.FolderCopy,
+                enabled = !busy && !autoBackupRunning,
+                onClick = { folderPicker.launch(autoBackupUri) }
+            )
+            if (autoBackupUri != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        enabled = !autoBackupRunning,
+                        onClick = {
+                            val target = autoBackupUri ?: return@TextButton
+                            autoBackupRunning = true
+                            autoBackupMessage = "Saving local snapshot…"
+                            coroutineScope.launch {
+                                val ok = AutoBackupWorker.runSnapshotNow(context, target)
+                                autoBackupLastAt = AutoBackupStore.lastSnapshotAt(context)
+                                autoBackupMessage = if (ok) "Snapshot saved to your local folder."
+                                else AutoBackupStore.lastError(context) ?: "Snapshot failed — re-select folder."
+                                autoBackupRunning = false
+                            }
+                        }
+                    ) { Text(if (autoBackupRunning) "Saving…" else "Snapshot now") }
+                    TextButton(
+                        enabled = !autoBackupRunning,
+                        onClick = {
+                            AutoBackupStore.clearFolder(context)
+                            AutoBackupScheduler.sync(context)
+                            autoBackupUri = null
+                            autoBackupMessage = "Automatic local snapshots turned off."
+                        }
+                    ) { Text("Disable") }
+                }
+            }
+            autoBackupMessage?.let {
+                Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall, color = almanac.emerald)
             }
             HorizontalDivider()
             SettingsAction("Reset LifeTrack", "Erase all local data and start fresh", Icons.Outlined.DeleteForever, enabled = !busy, destructive = true) {
@@ -250,6 +339,54 @@ fun SettingsScreen(
     }, confirmButton = { TextButton(enabled = !busy && backupPassword.length >= 10 && backupPassword == confirmPassword, onClick = {
         vm.export(Uri.parse(path), backupPassword.toCharArray()) { pendingEncryptedExport = null; backupPassword = ""; confirmPassword = "" }
     }) { Text(if (busy) "Encrypting…" else "Encrypt and export") } }, dismissButton = { TextButton(enabled = !busy, onClick = { pendingEncryptedExport = null; backupPassword = ""; confirmPassword = "" }) { Text("Cancel") } }) }
+    if (vaultDialog) AlertDialog(
+        onDismissRequest = { if (!busy) vaultDialog = false },
+        title = { Text(if (vaultEnabled) "Disable SQLCipher Vault?" else "Enable SQLCipher Vault?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (vaultEnabled)
+                        "This decrypts your local database back to standard Android SQLite storage after verifying integrity. Export a backup first as a precaution."
+                    else
+                        "This encrypts lifetrack.db at rest using SQLCipher AES-256 with a random passphrase wrapped in the Android Keystore. Export an encrypted JSON backup first — if your device Keystore is ever wiped, an external backup is your recovery copy."
+                )
+                Text(
+                    "LifeTrack verifies PRAGMA integrity_check before swapping files and requires an app restart to finish switching drivers.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                operationError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    val target = !vaultEnabled
+                    vm.toggleDatabaseVault(target) { result ->
+                        when (result) {
+                            is com.lifetrack.app.data.VaultResult.Success -> {
+                                vaultEnabled = target
+                                vaultStatusMessage = result.message
+                                vaultDialog = false
+                            }
+                            is com.lifetrack.app.data.VaultResult.Failure -> {
+                                vaultStatusMessage = result.reason
+                            }
+                        }
+                    }
+                }
+            ) {
+                Text(if (busy) "Working…" else if (vaultEnabled) "Decrypt & disable" else "Encrypt with SQLCipher")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = { vaultDialog = false }) { Text("Cancel") }
+        }
+    )
     if (aboutDialog) AlertDialog(onDismissRequest = { aboutDialog = false }, title = { Text("LifeTrack $versionName") }, text = {
         Text("An offline habit companion. Every habit has its own Day 1.\n\nAll user records live in a local Room database. There is no Internet permission or automatic cloud backup. Choose plain JSON for readability or optional password encryption for a private portable copy.\n\nLocal habit reminders are inexact and may be deferred by Android.\n\nCharts: Vico. Reordering: Calvin Reorderable. AndroidX, Kotlin and Hilt. Runtime libraries use Apache 2.0.", Modifier.verticalScroll(rememberScrollState()))
     }, confirmButton = { TextButton(onClick = { aboutDialog = false }) { Text("Close") } })
